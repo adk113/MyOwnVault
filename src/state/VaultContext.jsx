@@ -16,6 +16,7 @@ import { dbClear, dbDel, dbGet, dbSet } from '../storage/db.js';
 import { MODULES, emptyVault, newId } from '../data/schema.js';
 import { buildDecoyVault } from '../data/decoy.js';
 import { applyMerge, buildBackupFile, diffVaults, readBackupFile } from '../lib/backup.js';
+import { reorderByIds } from '../lib/reorder.js';
 
 const VaultCtx = createContext(null);
 export const useVault = () => useContext(VaultCtx);
@@ -236,6 +237,12 @@ export function VaultProvider({ children }) {
     [mutate],
   );
 
+  const reorderItems = useCallback(
+    (moduleId, orderedIds) =>
+      mutate((v) => ({ ...v, items: { ...v.items, [moduleId]: reorderByIds(v.items[moduleId] || [], orderedIds) } })),
+    [mutate],
+  );
+
   const updateSettings = useCallback(
     (patch) => mutate((v) => ({ ...v, settings: { ...v.settings, ...patch } })),
     [mutate],
@@ -352,6 +359,7 @@ export function VaultProvider({ children }) {
       eraseAll,
       upsertItem,
       deleteItem,
+      reorderItems,
       updateSettings,
       changePassword,
       setDuress,
@@ -365,7 +373,7 @@ export function VaultProvider({ children }) {
       applyImport,
     }),
     [
-      status, profile, vault, flags, setup, unlock, unlockBiometric, recover, lock, eraseAll, upsertItem, deleteItem,
+      status, profile, vault, flags, setup, unlock, unlockBiometric, recover, lock, eraseAll, upsertItem, deleteItem, reorderItems,
       updateSettings, changePassword, setDuress, removeDuress, enableBiometric, disableBiometric, listSnapshots,
       restoreSnapshot, exportBackup, previewImport, applyImport,
     ],

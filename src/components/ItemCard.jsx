@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, CalendarClock, ChevronDown, Download, ExternalLink, Pencil, Rocket, StickyNote, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronDown, Download, ExternalLink, GripVertical, Pencil, Rocket, StickyNote, Trash2 } from 'lucide-react';
 import Sensitive from './Sensitive.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { ModuleIcon } from './Icons.jsx';
@@ -46,7 +46,21 @@ function DetailRow({ field, value, currency }) {
   );
 }
 
-export default function ItemCard({ module, item, index, onEdit, onDelete, onLaunch }) {
+export default function ItemCard({
+  module,
+  item,
+  index,
+  canReorder = false,
+  reorderMode = false,
+  isDragging = false,
+  isFirst = false,
+  isLast = false,
+  onStartDrag,
+  onMove,
+  onEdit,
+  onDelete,
+  onLaunch,
+}) {
   const { vault } = useVault();
   const currency = vault.settings.currency;
   const [open, setOpen] = useState(false);
@@ -64,13 +78,20 @@ export default function ItemCard({ module, item, index, onEdit, onDelete, onLaun
   return (
     <motion.article
       layout
-      className={`card ${open ? 'is-open' : ''}`}
+      data-card-id={item.id}
+      className={`card ${open ? 'is-open' : ''} ${isDragging ? 'is-dragging' : ''} ${reorderMode ? 'is-reorder-mode' : ''}`}
       style={{ '--hue': module.hue }}
       initial={{ opacity: 0, y: 24, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      animate={{ opacity: 1, y: 0, scale: isDragging ? 1.02 : 1 }}
       exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
-      transition={{ type: 'spring', stiffness: 260, damping: 26, delay: Math.min(index, 8) * 0.04 }}
-      whileHover={{ y: -4 }}
+      transition={{
+        type: 'spring',
+        stiffness: 260,
+        damping: 26,
+        delay: Math.min(index, 8) * 0.04,
+        layout: { type: 'spring', stiffness: 380, damping: 32, delay: 0 },
+      }}
+      whileHover={isDragging ? undefined : { y: -4 }}
     >
       <div className="card-glow" aria-hidden="true" />
       <header className="card-head">
@@ -83,6 +104,27 @@ export default function ItemCard({ module, item, index, onEdit, onDelete, onLaun
           {chip && <span className="flag flag-warn"><CalendarClock size={12} /> {chip}</span>}
           {highApr && <span className="flag flag-danger"><AlertTriangle size={12} /> {apr}% APR</span>}
         </div>
+        {canReorder && (
+          <button
+            type="button"
+            className="drag-handle"
+            onPointerDown={(e) => onStartDrag?.(item.id, e)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                onMove?.(item.id, -1);
+              } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                onMove?.(item.id, 1);
+              }
+            }}
+            aria-label={`Reorder ${title}`}
+            title="Drag to rearrange (or use arrow keys)"
+            id={`drag-${item.id}`}
+          >
+            <GripVertical size={17} />
+          </button>
+        )}
       </header>
 
       <div className="card-metric">
@@ -114,6 +156,32 @@ export default function ItemCard({ module, item, index, onEdit, onDelete, onLaun
           <button type="button" className="note-chip" onClick={() => setOpen((o) => !o)} title={open ? 'Hide additional notes' : 'View additional notes'}>
             <StickyNote size={13} /> Note
           </button>
+        )}
+        {reorderMode && (
+          <div className="reorder-arrows" role="group" aria-label={`Move ${title}`}>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={isFirst}
+              onClick={() => onMove?.(item.id, -1)}
+              aria-label={`Move ${title} earlier`}
+              title="Move earlier"
+              id={`move-prev-${item.id}`}
+            >
+              <ArrowUp size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={isLast}
+              onClick={() => onMove?.(item.id, 1)}
+              aria-label={`Move ${title} later`}
+              title="Move later"
+              id={`move-next-${item.id}`}
+            >
+              <ArrowDown size={15} />
+            </button>
+          </div>
         )}
         <span className="spacer" />
         <button className="icon-btn" onClick={() => onEdit(item)} aria-label={`Edit ${title}`} id={`edit-${item.id}`}><Pencil size={16} /></button>

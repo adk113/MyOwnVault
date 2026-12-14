@@ -9,6 +9,7 @@ import { MODULES, emptyVault } from '../src/data/schema.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
+import { moveIdByDelta, moveIdToTarget, reorderByIds } from '../src/lib/reorder.js';
 
 test('KDF uses exactly 600,000 iterations', () => assert.equal(KDF_ITERATIONS, 600000));
 
@@ -189,4 +190,31 @@ test('banking category supports optional debit card details without breaking exi
   const merged = applyMerge(legacy, rows);
   assert.equal(merged.items.banking[0].atmPin, '1234');
   assert.equal(merged.items.banking[0].debitCardNumber, '4111111111111111');
+});
+
+test('tile reordering preserves every entry and handles edge cases safely', () => {
+  const list = [
+    { id: 'a', nickname: 'First', balance: 100 },
+    { id: 'b', nickname: 'Second', balance: 200 },
+    { id: 'c', nickname: 'Third', balance: 300 },
+  ];
+
+  // Dragging 'c' onto 'a' moves 'c' to the front
+  const idsAfterDrag = moveIdToTarget(['a', 'b', 'c'], 'c', 'a');
+  assert.deepEqual(idsAfterDrag, ['c', 'a', 'b']);
+
+  // Applying orderedIds reorders without mutating or losing entries
+  const reordered = reorderByIds(list, idsAfterDrag);
+  assert.deepEqual(reordered.map((x) => x.id), ['c', 'a', 'b']);
+  assert.equal(reordered[0].balance, 300);
+
+  // Incomplete or duplicate IDs still preserve every existing item defensively
+  const safe = reorderByIds(list, ['b', 'b', 'unknown']);
+  assert.deepEqual(safe.map((x) => x.id), ['b', 'a', 'c']);
+
+  // Stepwise delta moves clamp at boundaries
+  assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'b', -1), ['b', 'a', 'c']);
+  assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'b', 1), ['a', 'c', 'b']);
+  assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'a', -1), ['a', 'b', 'c']);
+  assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'c', 1), ['a', 'b', 'c']);
 });
