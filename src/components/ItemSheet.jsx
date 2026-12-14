@@ -64,8 +64,9 @@ export default function ItemSheet({ module, item, onClose }) {
   const sections = useMemo(() => {
     const f = module.fields;
     return [
-      { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'portal' && x.group !== 'notes') },
-      { id: 'creds', title: 'Credentials · tap-to-copy badges once saved', fields: f.filter(isBadgeType) },
+      { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'portal' && x.group !== 'notes' && x.group !== 'debitCard') },
+      { id: 'creds', title: 'Credentials · tap-to-copy badges once saved', fields: f.filter((x) => isBadgeType(x) && x.group !== 'debitCard') },
+      { id: 'debitCard', title: 'Debit Card Details (optional)', fields: f.filter((x) => x.group === 'debitCard') },
       { id: 'portal', title: 'Smart Portal Link', fields: f.filter((x) => x.group === 'portal') },
       { id: 'notes', title: 'Additional Notes', fields: f.filter((x) => x.group === 'notes') },
     ].filter((s) => s.fields.length);

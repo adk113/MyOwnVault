@@ -152,3 +152,41 @@ test('legacy entries without notes are preserved and merge cleanly with notes up
   assert.equal(merged.items.banking[0].balance, 50000);
   assert.equal(merged.items.commodities[0].description, 'Gold Coin');
 });
+
+test('banking category supports optional debit card details without breaking existing entries', () => {
+  const banking = MODULES.find((m) => m.id === 'banking');
+  const keys = ['debitCardNumber', 'debitCardExpiry', 'debitCardCvv', 'atmPin', 'debitCardVariant'];
+  for (const k of keys) {
+    const field = banking.fields.find((f) => f.key === k);
+    assert.ok(field, `Missing ${k} in banking fields`);
+    assert.equal(field.group, 'debitCard');
+    assert.equal(field.required, undefined);
+  }
+  assert.ok(banking.badges.includes('debitCardNumber'));
+  assert.ok(banking.badges.includes('debitCardCvv'));
+  assert.ok(banking.badges.includes('atmPin'));
+  assert.ok(banking.assist.includes('debitCardNumber'));
+
+  const legacy = emptyVault();
+  legacy.items.banking = [{ id: 'b1', nickname: 'Salary', institution: 'HDFC Bank', atmPin: '1234', balance: 25000, updatedAt: 100 }];
+  const updated = emptyVault();
+  updated.items.banking = [{
+    id: 'b1',
+    nickname: 'Salary',
+    institution: 'HDFC Bank',
+    atmPin: '1234',
+    debitCardNumber: '4111111111111111',
+    debitCardExpiry: '2029-08-31',
+    debitCardCvv: '456',
+    debitCardVariant: 'Visa',
+    balance: 25000,
+    updatedAt: 200,
+  }];
+  const rows = diffVaults(legacy, updated);
+  assert.equal(rows[0].status, 'conflict');
+  assert.ok(rows[0].diffs.some((d) => d.field.key === 'debitCardNumber'));
+  assert.ok(!rows[0].diffs.some((d) => d.field.key === 'atmPin'));
+  const merged = applyMerge(legacy, rows);
+  assert.equal(merged.items.banking[0].atmPin, '1234');
+  assert.equal(merged.items.banking[0].debitCardNumber, '4111111111111111');
+});
