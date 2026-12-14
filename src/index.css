@@ -350,6 +350,7 @@ textarea.input { resize: vertical; min-height: 70px; }
 .flag-danger { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
 .flag-fixed { background: hsl(12 85% 58% / 0.16); color: hsl(12 90% 66%); }
 .flag-liquid { background: hsl(188 90% 52% / 0.16); color: var(--accent); }
+.flag-branch { background: hsl(var(--flag-hue, 220) 85% 58% / 0.16); color: hsl(var(--flag-hue, 220) 90% var(--chip-l)); }
 .card-metric { display: flex; flex-direction: column; margin-top: 18px; position: relative; }
 .metric-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 700; }
 .metric-value { font-family: 'Outfit Variable', sans-serif; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
@@ -407,6 +408,8 @@ nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1
 .nav-item:not(.is-active) .nav-ico { color: hsl(var(--hue, 220) 70% 62%); }
 .nav-label { flex: 1; }
 .nav-count { font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--surface-3); color: var(--text-2); }
+.nav-group-label { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.11em; font-weight: 700; color: var(--muted); padding: 6px 12px 4px; }
+.nav-sep { height: 1px; background: var(--border); margin: 8px 10px; flex: none; }
 .side-foot { padding: 14px 8px 0; }
 .offline-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 0.76rem; color: var(--text-2); padding: 7px 12px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); }
 .main { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -481,6 +484,12 @@ nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1
 .tile-total { font-family: 'Outfit Variable', sans-serif; font-size: 1.25rem; margin-top: 6px; }
 .tile-total.is-debt { color: var(--danger); }
 .tile-split { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; padding-top: 6px; width: 100%; border-top: 1px dashed var(--border); font-size: 0.72rem; color: var(--muted); }
+.personal-vault-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.vault-shortcut { display: flex; align-items: center; gap: 14px; padding: 18px 20px; text-align: left; width: 100%; }
+.vault-shortcut-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vault-shortcut-body b { font-family: 'Outfit Variable', sans-serif; font-size: 1.05rem; color: var(--text); }
+.vault-shortcut-body small { font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
+.vault-shortcut-count { font-size: 0.78rem; font-weight: 700; padding: 5px 11px; border-radius: 99px; background: var(--surface-3); color: var(--text-2); white-space: nowrap; }
 
 /* ── Branch tabs ───────────────────────────────────────────── */
 .branch-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -589,7 +598,8 @@ nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1
   body { overflow: auto; }
   .shell { flex-direction: column; }
   .sidebar { width: 100%; flex-direction: row; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
-  .side-brand b, .side-foot, .nav-label, .nav-count { display: none; }
+  .side-brand b, .side-foot, .nav-label, .nav-count, .nav-group-label { display: none; }
+  .nav-sep { width: 1px; height: 22px; margin: 0 4px; align-self: center; }
   .side-brand { padding: 0 6px 0 2px; }
   nav { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
   .nav-item { padding: 10px; flex: none; }

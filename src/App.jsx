@@ -57,11 +57,32 @@ function Shell() {
     scroller.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const nav = [
+  const portfolioNav = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={19} /> },
-    ...MODULES.map((m) => ({ id: m.id, label: m.short, icon: <ModuleIcon name={m.icon} size={19} />, hue: m.hue, count: vault.items[m.id].length })),
-    { id: 'settings', label: 'Settings', icon: <SettingsIcon size={19} /> },
+    ...MODULES.filter((m) => !m.isNonFinancial).map((m) => ({
+      id: m.id,
+      label: m.short,
+      icon: <ModuleIcon name={m.icon} size={19} />,
+      hue: m.hue,
+      count: (vault.items[m.id] || []).length,
+    })),
   ];
+  const personalNav = MODULES.filter((m) => m.isNonFinancial).map((m) => ({
+    id: m.id,
+    label: m.short,
+    icon: <ModuleIcon name={m.icon} size={19} />,
+    hue: m.hue,
+    count: (vault.items[m.id] || []).length,
+  }));
+
+  const renderNavBtn = (n) => (
+    <button key={n.id} id={`nav-${n.id}`} className={`nav-item ${view === n.id ? 'is-active' : ''}`} style={{ '--hue': n.hue }} onClick={() => go(n.id)} aria-current={view === n.id ? 'page' : undefined}>
+      {view === n.id && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
+      <span className="nav-ico">{n.icon}</span>
+      <span className="nav-label">{n.label}</span>
+      {n.count > 0 && <span className="nav-count">{n.count}</span>}
+    </button>
+  );
 
   return (
     <div className="shell">
@@ -72,14 +93,13 @@ function Shell() {
           <b>MyOwnVault</b>
         </div>
         <nav>
-          {nav.map((n) => (
-            <button key={n.id} id={`nav-${n.id}`} className={`nav-item ${view === n.id ? 'is-active' : ''}`} style={{ '--hue': n.hue }} onClick={() => go(n.id)} aria-current={view === n.id ? 'page' : undefined}>
-              {view === n.id && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
-              <span className="nav-ico">{n.icon}</span>
-              <span className="nav-label">{n.label}</span>
-              {n.count > 0 && <span className="nav-count">{n.count}</span>}
-            </button>
-          ))}
+          <span className="nav-group-label">Wealth &amp; Portfolio</span>
+          {portfolioNav.map(renderNavBtn)}
+          <span className="nav-sep" aria-hidden="true" />
+          <span className="nav-group-label">Personal Vault</span>
+          {personalNav.map(renderNavBtn)}
+          <span className="nav-sep" aria-hidden="true" />
+          {renderNavBtn({ id: 'settings', label: 'Settings', icon: <SettingsIcon size={19} /> })}
         </nav>
         <div className="side-foot">
           <span className="offline-badge"><span className="dot dot-ok" /> Offline · encrypted</span>

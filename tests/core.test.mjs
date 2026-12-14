@@ -118,7 +118,7 @@ test('safeUrl blocks non-http schemes', () => {
 });
 
 test('every category includes an Additional Notes section field', () => {
-  assert.equal(MODULES.length, 9);
+  assert.equal(MODULES.length, 10);
   for (const mod of MODULES) {
     const noteField = mod.fields.find((f) => f.key === 'notes');
     assert.ok(noteField, `Missing notes field in module ${mod.id}`);
@@ -287,4 +287,41 @@ test('assets split cleanly into Fixed and Liquid branches and roll up separately
   // Reordering within only the liquid branch keeps fixed items in place
   const subsetReordered = reorderSubsetByIds(v.items.assets, ['a3', 'a2']);
   assert.deepEqual(subsetReordered.map((x) => x.id), ['a1', 'a3', 'a2', 'a4']);
+});
+
+test('Logins & PINs stays separate from Portfolio analytics and auto-fills common portals', () => {
+  const credsMod = MODULES.find((m) => m.id === 'credentials');
+  assert.ok(credsMod);
+  assert.equal(credsMod.isNonFinancial, true);
+  assert.equal(credsMod.headline, undefined);
+  assert.equal(matchInstitution('Gmail').url, 'https://mail.google.com/');
+  assert.equal(matchInstitution('DigiLocker').url, 'https://www.digilocker.gov.in/');
+
+  const v = emptyVault();
+  v.items.banking = [{ id: 'b1', balance: 100000 }];
+  const nwBefore = computeNetWorth(v);
+  const divBefore = diversification(v);
+
+  v.items.credentials = [
+    { id: 'c1', credGroup: 'email', title: 'Personal Gmail', service: 'Gmail (Google)', userId: 'me@gmail.com', password: 'Secret#1', updatedAt: 100 },
+    { id: 'c2', credGroup: 'govt', title: 'DigiLocker', service: 'DigiLocker', userId: '9876543210', pin: '123456', updatedAt: 100 },
+  ];
+  const nwAfter = computeNetWorth(v);
+  const divAfter = diversification(v);
+
+  assert.equal(nwAfter.assets, nwBefore.assets);
+  assert.equal(nwAfter.debt, nwBefore.debt);
+  assert.equal(nwAfter.net, nwBefore.net);
+  assert.deepEqual(nwAfter.assetSplit, nwBefore.assetSplit);
+  assert.deepEqual(divAfter, divBefore);
+  assert.equal(nwAfter.modules.credentials.count, 2);
+  assert.equal(nwAfter.modules.credentials.total, 0);
+
+  // Legacy backup without credentials merges cleanly without losing existing entries
+  const legacyBackup = { v: 1, items: { banking: [{ id: 'b1', balance: 100000 }] } };
+  const rows = diffVaults(v, legacyBackup);
+  assert.equal(rows.find((r) => r.key === 'banking:b1').status, 'same');
+  const merged = applyMerge(v, rows);
+  assert.equal(merged.items.credentials.length, 2);
+  assert.equal(merged.items.banking[0].balance, 100000);
 });

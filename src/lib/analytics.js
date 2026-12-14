@@ -13,6 +13,10 @@ export function computeNetWorth(vault) {
   let debt = 0;
   for (const m of MODULES) {
     const list = vault.items[m.id] || [];
+    if (m.isNonFinancial) {
+      modules[m.id] = { count: list.length, total: 0 };
+      continue;
+    }
     const total = sum(list, m.valueKey);
     modules[m.id] = { count: list.length, total };
     if (m.isLiability) debt += total;

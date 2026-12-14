@@ -48,6 +48,12 @@ export function assetGroupOf(item) {
   return 'fixed';
 }
 
+export const CREDENTIAL_GROUPS = new Set(['email', 'govt', 'apps', 'pins']);
+export function credentialGroupOf(item) {
+  if (item?.credGroup && CREDENTIAL_GROUPS.has(item.credGroup)) return item.credGroup;
+  return 'apps';
+}
+
 export function equityTrackingMode(item) {
   if (item?.trackingMode === 'portfolio' || item?.trackingMode === 'holding') return item.trackingMode;
   if (item && ((item.quantity != null && item.quantity !== '') || (item.avgCost != null && item.avgCost !== ''))) return 'holding';
@@ -463,6 +469,62 @@ export const MODULES = [
       { key: 'costBasis', label: 'Capital Investment Basis', type: 'money' },
       { key: 'estValue', label: 'Estimated Realizable Value', type: 'money' },
       { key: 'location', label: 'Vault / Physical Coordinates', type: 'text', sensitive: true, full: true },
+      ...noteGroup(),
+    ],
+  },
+  {
+    id: 'credentials',
+    label: 'Logins & PINs',
+    short: 'Logins & PINs',
+    singular: 'Login / PIN',
+    icon: 'KeyRound',
+    hue: 292,
+    section: 'vault',
+    isNonFinancial: true,
+    titleKey: 'title',
+    subtitleKey: 'service',
+    badges: ['userId', 'password', 'pin', 'totpSecret'],
+    assist: ['userId', 'password', 'pin', 'totpSecret', 'recovery'],
+    branches: [
+      { id: 'email', label: 'Email & Cloud', short: 'Email & Cloud', hue: 205 },
+      { id: 'govt', label: 'Govt & ID', short: 'Govt & ID', hue: 158 },
+      { id: 'apps', label: 'Apps & Web', short: 'Apps & Web', hue: 292 },
+      { id: 'pins', label: 'PINs & Codes', short: 'PINs & Codes', hue: 38 },
+    ],
+    branchOf: credentialGroupOf,
+    guide: {
+      intro:
+        'Keep your everyday site IDs, emails (Gmail, Outlook, iCloud), government portals (DigiLocker, Aadhaar, Income Tax), app logins and PINs in one encrypted offline vault — completely separate from your financial portfolio.',
+      terms: [
+        { t: 'Login ID / Site ID', d: 'Your email address, username, mobile number, Aadhaar/portal ID, or account handle used to sign in.' },
+        { t: 'PIN / Security Code', d: 'Optional. Ideal for DigiLocker 6-digit security PINs, device passcodes, app lock PINs, or locker codes.' },
+        { t: 'TOTP 2FA Secret', d: 'Optional. Paste your authenticator base32 key (or otpauth:// link) to generate live offline 6-digit codes.' },
+        { t: 'Separate from Portfolio', d: 'Entries saved here never affect your Net Worth, Assets, or Portfolio Diversification.' },
+      ],
+    },
+    fields: [
+      {
+        key: 'credGroup',
+        label: 'Account Category',
+        type: 'segmented',
+        full: true,
+        options: [
+          { value: 'email', label: 'Email & Cloud' },
+          { value: 'govt', label: 'Govt & ID' },
+          { value: 'apps', label: 'Apps & Web' },
+          { value: 'pins', label: 'PINs & Codes' },
+        ],
+        defaultValue: (d) => credentialGroupOf(d),
+        hint: 'Group accounts for fast lookup – e.g. Gmail under Email & Cloud, DigiLocker under Govt & ID.',
+      },
+      { key: 'title', label: 'Account / Entry Title', type: 'text', required: true, hint: 'e.g. "Personal Gmail", "DigiLocker", "iPhone Passcode"' },
+      { key: 'service', label: 'Site / App / Service', type: 'institution', kind: 'p', hint: 'Type Gmail, DigiLocker, Apple, Amazon… to auto-fill the official login link.' },
+      { key: 'userId', label: 'Login ID / Email / Site ID', type: 'userid' },
+      { key: 'password', label: 'Password', type: 'secret' },
+      { key: 'pin', label: 'PIN / Security Code', type: 'pin' },
+      { key: 'totpSecret', label: 'TOTP 2FA Secret (optional)', type: 'totp' },
+      { key: 'recovery', label: 'Recovery Email / Phone / Backup ID', type: 'text', copy: true, sensitive: true, full: true },
+      ...portalGroup('Official Login / Portal URL', 'e.g. "Gmail Inbox" or "DigiLocker Login"'),
       ...noteGroup(),
     ],
   },

@@ -26,7 +26,7 @@ export function generatePassword(len = 20) {
   return chars.join('');
 }
 
-export function InstitutionField({ id, value, kind, onChange, onPick }) {
+export function InstitutionField({ id, value, kind, placeholder, onChange, onPick }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const wrap = useRef(null);
@@ -53,7 +53,7 @@ export function InstitutionField({ id, value, kind, onChange, onPick }) {
           className="input has-icon"
           value={value || ''}
           autoComplete="off"
-          placeholder="Start typing – e.g. HDFC, Chase, Zerodha…"
+          placeholder={placeholder || (kind === 'p' ? 'Start typing – e.g. Gmail, DigiLocker, Apple, Amazon…' : 'Start typing – e.g. HDFC, Chase, Zerodha…')}
           onChange={(e) => {
             onChange(e.target.value);
             setOpen(true);
@@ -150,7 +150,7 @@ export function FieldInput({ field, value, onChange, id, currency, onPickInstitu
   const { type } = field;
   switch (type) {
     case 'institution':
-      return <InstitutionField id={id} value={value} kind={field.kind} onChange={onChange} onPick={onPickInstitution} />;
+      return <InstitutionField id={id} value={value} kind={field.kind} placeholder={field.placeholder} onChange={onChange} onPick={onPickInstitution} />;
     case 'date':
       return <DateField id={id} value={value} onChange={onChange} />;
     case 'month':

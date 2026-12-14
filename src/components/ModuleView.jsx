@@ -12,6 +12,8 @@ import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from 
 import { useVault } from '../state/VaultContext.jsx';
 import { useUI } from '../state/UIContext.jsx';
 
+const EMPTY = [];
+
 export default function ModuleView({ module }) {
   const { vault, deleteItem, reorderItems } = useVault();
   const { toast } = useUI();
@@ -25,8 +27,9 @@ export default function ModuleView({ module }) {
   const [branch, setBranch] = useState('all');
   const dragCleanupRef = useRef(null);
 
-  const items = vault.items[module.id];
+  const items = vault.items[module.id] ?? EMPTY;
   const hasBranches = Array.isArray(module.branches) && module.branches.length > 0 && typeof module.branchOf === 'function';
+  const branchKey = useMemo(() => module.fields.find((f) => f.type === 'segmented')?.key, [module]);
   const branchStats = useMemo(() => {
     if (!hasBranches) return null;
     const stats = Object.fromEntries(module.branches.map((b) => [b.id, { count: 0, total: 0 }]));
@@ -54,7 +57,11 @@ export default function ModuleView({ module }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return branchItems;
-    return branchItems.filter((it) => [it[module.titleKey], it[module.subtitleKey], it.institution, it.portalNickname, it.notes].some((v) => String(v || '').toLowerCase().includes(q)));
+    return branchItems.filter((it) =>
+      [it[module.titleKey], it[module.subtitleKey], it.institution, it.service, it.userId, it.portalNickname, it.portalUrl, it.recovery, it.notes].some((v) =>
+        String(v || '').toLowerCase().includes(q),
+      ),
+    );
   }, [branchItems, query, module]);
 
   const displayItems = useMemo(
@@ -170,12 +177,20 @@ export default function ModuleView({ module }) {
         <div className="module-titles">
           <h1>{module.label}</h1>
           <p>
-            {branchItems.length} {branchItems.length === 1 ? 'entry' : 'entries'} ·{' '}
-            <b><Sensitive>{formatMoney(total, vault.settings.currency)}</Sensitive></b> {module.isLiability ? 'owed' : 'total value'}
+            {module.isNonFinancial ? (
+              <>
+                {branchItems.length} {branchItems.length === 1 ? 'account' : 'accounts'} saved · Separate from Portfolio
+              </>
+            ) : (
+              <>
+                {branchItems.length} {branchItems.length === 1 ? 'entry' : 'entries'} ·{' '}
+                <b><Sensitive>{formatMoney(total, vault.settings.currency)}</Sensitive></b> {module.isLiability ? 'owed' : 'total value'}
+              </>
+            )}
           </p>
         </div>
         <div className="module-tools">
-          {items.length > 3 && (
+          {(items.length > 3 || (module.isNonFinancial && items.length > 1)) && (
             <div className="search">
               <Search size={15} />
               <input placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search entries" id="module-search" />
@@ -199,7 +214,7 @@ export default function ModuleView({ module }) {
       </div>
 
       {hasBranches && (
-        <div className="branch-tabs" role="tablist" aria-label="Asset branches">
+        <div className="branch-tabs" role="tablist" aria-label={`${module.short} categories`}>
           <button
             type="button"
             role="tab"
@@ -208,8 +223,8 @@ export default function ModuleView({ module }) {
             onClick={() => setBranch('all')}
             id="branch-all"
           >
-            <span className="branch-tab-name">All Assets <em>{items.length}</em></span>
-            <small><Sensitive>{formatMoney(allTotal, vault.settings.currency)}</Sensitive></small>
+            <span className="branch-tab-name">All {module.isNonFinancial ? 'Accounts' : 'Assets'} <em>{items.length}</em></span>
+            {!module.isNonFinancial && <small><Sensitive>{formatMoney(allTotal, vault.settings.currency)}</Sensitive></small>}
           </button>
           {module.branches.map((b) => {
             const st = branchStats[b.id];
@@ -225,7 +240,7 @@ export default function ModuleView({ module }) {
                 id={`branch-${b.id}`}
               >
                 <span className="branch-tab-name">{b.short} <em>{st.count}</em></span>
-                <small><Sensitive>{formatMoney(st.total, vault.settings.currency)}</Sensitive></small>
+                {!module.isNonFinancial && <small><Sensitive>{formatMoney(st.total, vault.settings.currency)}</Sensitive></small>}
               </button>
             );
           })}
@@ -286,7 +301,7 @@ export default function ModuleView({ module }) {
           key={editing.item?.id || `new-${branch}`}
           module={module}
           item={editing.item}
-          initialDraft={hasBranches && branch !== 'all' ? { assetGroup: branch } : undefined}
+          initialDraft={hasBranches && branch !== 'all' && branchKey ? { [branchKey]: branch } : undefined}
           onClose={() => setEditing(null)}
         />
       )}

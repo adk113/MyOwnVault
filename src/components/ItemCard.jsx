@@ -69,7 +69,7 @@ export default function ItemCard({
   const [open, setOpen] = useState(false);
   const title = item[module.titleKey] || 'Untitled';
   const subtitle = item[module.subtitleKey];
-  const headVal = item[module.headline.key];
+  const headVal = module.headline ? item[module.headline.key] : null;
   const chip = dueChip(module, item);
   const url = safeUrl(item.portalUrl);
   const badgeFields = module.badges.map((k) => module.fields.find((f) => f.key === k)).filter((f) => f && item[f.key]);
@@ -85,7 +85,7 @@ export default function ItemCard({
   const detailFields = module.fields.filter(
     (f) =>
       !f.virtual &&
-      ![module.titleKey, 'institution', 'portalNickname'].includes(f.key) &&
+      ![module.titleKey, module.subtitleKey, 'institution', 'portalNickname'].includes(f.key) &&
       item[f.key] !== undefined &&
       item[f.key] !== '' &&
       item[f.key] !== null,
@@ -117,7 +117,11 @@ export default function ItemCard({
           {subtitle && <p>{subtitle}</p>}
         </div>
         <div className="card-flags">
-          {branchMeta && <span className={`flag flag-${branchMeta.id}`}>{branchMeta.id === 'liquid' ? 'Liquid' : 'Fixed'}</span>}
+          {branchMeta && (
+            <span className={`flag flag-branch flag-${branchMeta.id}`} style={{ '--flag-hue': branchMeta.hue }}>
+              {branchMeta.id === 'liquid' ? 'Liquid' : branchMeta.id === 'fixed' ? 'Fixed' : branchMeta.short}
+            </span>
+          )}
           {chip && <span className="flag flag-warn"><CalendarClock size={12} /> {chip}</span>}
           {highApr && <span className="flag flag-danger"><AlertTriangle size={12} /> {apr}% APR</span>}
         </div>
@@ -144,31 +148,33 @@ export default function ItemCard({
         )}
       </header>
 
-      <div className="card-metric">
-        <span className="metric-label">{module.headline.label}</span>
-        <span className={`metric-value ${module.headline.debt ? 'is-debt' : ''}`}>
-          <Sensitive mask="••••••">{formatMoney(headVal ?? 0, currency, { decimals: Number(headVal) % 1 ? 2 : 0 })}</Sensitive>
-        </span>
-        {invested !== null && (
-          <div className="card-pnl">
-            <span className="pnl-invested">
-              Invested{' '}
-              <b>
-                <Sensitive mask="••••••">{formatMoney(invested, currency, { decimals: invested % 1 ? 2 : 0 })}</Sensitive>
-              </b>
-            </span>
-            {pnl !== null && (
-              <span className={`pnl-pill ${pnl >= 0 ? 'is-gain' : 'is-loss'}`}>
-                <Sensitive mask="••••">
-                  {pnl >= 0 ? '+' : '−'}
-                  {formatMoney(Math.abs(pnl), currency, { decimals: Math.abs(pnl) % 1 ? 2 : 0 })}
-                  {pnlPct !== null ? ` (${pnl >= 0 ? '+' : '−'}${Math.abs(pnlPct).toFixed(1)}%)` : ''}
-                </Sensitive>
+      {module.headline && (
+        <div className="card-metric">
+          <span className="metric-label">{module.headline.label}</span>
+          <span className={`metric-value ${module.headline.debt ? 'is-debt' : ''}`}>
+            <Sensitive mask="••••••">{formatMoney(headVal ?? 0, currency, { decimals: Number(headVal) % 1 ? 2 : 0 })}</Sensitive>
+          </span>
+          {invested !== null && (
+            <div className="card-pnl">
+              <span className="pnl-invested">
+                Invested{' '}
+                <b>
+                  <Sensitive mask="••••••">{formatMoney(invested, currency, { decimals: invested % 1 ? 2 : 0 })}</Sensitive>
+                </b>
               </span>
-            )}
-          </div>
-        )}
-      </div>
+              {pnl !== null && (
+                <span className={`pnl-pill ${pnl >= 0 ? 'is-gain' : 'is-loss'}`}>
+                  <Sensitive mask="••••">
+                    {pnl >= 0 ? '+' : '−'}
+                    {formatMoney(Math.abs(pnl), currency, { decimals: Math.abs(pnl) % 1 ? 2 : 0 })}
+                    {pnlPct !== null ? ` (${pnl >= 0 ? '+' : '−'}${Math.abs(pnlPct).toFixed(1)}%)` : ''}
+                  </Sensitive>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {util !== null && (
         <div className="util" title={`${util.toFixed(0)}% of limit used`}>

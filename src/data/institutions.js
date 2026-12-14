@@ -75,7 +75,7 @@ const RAW = [
   ['NPS (KFintech CRA)', 'https://npscra.kfintech.com/', 'r', 'NPS KFintech'],
   ['NPS Trust', 'https://www.npstrust.org.in/', 'r'],
   ['PPF (via India Post / Banks)', 'https://www.indiapost.gov.in/', 'r', 'PPF', 'Public Provident Fund'],
-  ['Income Tax India', 'https://www.incometax.gov.in/', 'r', 'Income Tax Department', 'ITR'],
+  ['Income Tax India', 'https://www.incometax.gov.in/', 'rp', 'Income Tax Department', 'ITR'],
   ['Life Insurance Corporation of India', 'https://licindia.in/', 'ri', 'LIC'],
   ['HDFC Life', 'https://www.hdfclife.com/', 'ri'],
   ['ICICI Prudential Life Insurance', 'https://www.iciciprulife.com/', 'ri', 'ICICI Pru Life'],
@@ -138,6 +138,24 @@ const RAW = [
   ['NS&I', 'https://www.nsandi.com/', 'br', 'National Savings and Investments'],
   ['NEST Pensions', 'https://www.nestpensions.org.uk/', 'r', 'NEST'],
   ['HM Revenue & Customs', 'https://www.gov.uk/government/organisations/hm-revenue-customs', 'r', 'HMRC'],
+  // ── Personal accounts, email, govt & apps ─────────────────────
+  ['Gmail (Google)', 'https://mail.google.com/', 'p', 'Gmail', 'Google Mail'],
+  ['Google Account', 'https://myaccount.google.com/', 'p', 'Google'],
+  ['DigiLocker', 'https://www.digilocker.gov.in/', 'p', 'Digilocker', 'Digi Locker'],
+  ['UIDAI (myAadhaar)', 'https://myaadhaar.uidai.gov.in/', 'p', 'Aadhaar', 'UIDAI', 'myAadhaar'],
+  ['Passport Seva', 'https://www.passportindia.gov.in/', 'p', 'Passport', 'Passport India'],
+  ['IRCTC', 'https://www.irctc.co.in/', 'p', 'Indian Railways'],
+  ['UMANG', 'https://web.umang.gov.in/', 'p', 'UMANG India'],
+  ['Apple ID / iCloud', 'https://www.icloud.com/', 'p', 'Apple', 'Apple ID', 'iCloud'],
+  ['Microsoft / Outlook', 'https://account.microsoft.com/', 'p', 'Microsoft', 'Outlook', 'Hotmail', 'Live'],
+  ['Yahoo Mail', 'https://mail.yahoo.com/', 'p', 'Yahoo'],
+  ['Proton Mail', 'https://mail.proton.me/', 'p', 'Proton', 'ProtonMail'],
+  ['Amazon', 'https://www.amazon.in/', 'p', 'Amazon India', 'Amazon.com'],
+  ['Flipkart', 'https://www.flipkart.com/', 'p'],
+  ['GitHub', 'https://github.com/', 'p'],
+  ['LinkedIn', 'https://www.linkedin.com/', 'p'],
+  ['Netflix', 'https://www.netflix.com/', 'p'],
+  ['Dropbox', 'https://www.dropbox.com/', 'p'],
 ];
 
 export const INSTITUTIONS = RAW.map(([name, url, kinds, ...aliases]) => ({ name, url, kinds, aliases }));

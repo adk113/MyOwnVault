@@ -166,7 +166,7 @@ export default function Dashboard({ onNavigate }) {
       </div>
       <motion.h2 variants={rise} className="section-h">Vault Modules</motion.h2>
       <div className="tiles">
-        {MODULES.map((m) => {
+        {MODULES.filter((m) => !m.isNonFinancial).map((m) => {
           const s = nw.modules[m.id];
           return (
             <motion.button key={m.id} variants={rise} whileHover={{ y: -5, scale: 1.02 }} whileTap={{ scale: 0.97 }} className="tile card" style={{ '--hue': m.hue }} onClick={() => onNavigate(m.id)} id={`tile-${m.id}`}>
@@ -180,6 +180,23 @@ export default function Dashboard({ onNavigate }) {
                   <span>Liquid: <Sensitive>{formatMoney(nw.assetSplit.liquid, currency)}</Sensitive></span>
                 </span>
               )}
+            </motion.button>
+          );
+        })}
+      </div>
+
+      <motion.h2 variants={rise} className="section-h">Personal Vault · Separate from Portfolio</motion.h2>
+      <div className="personal-vault-row">
+        {MODULES.filter((m) => m.isNonFinancial).map((m) => {
+          const count = (vault.items[m.id] || []).length;
+          return (
+            <motion.button key={m.id} variants={rise} whileHover={{ y: -4, scale: 1.01 }} whileTap={{ scale: 0.98 }} className="vault-shortcut card" style={{ '--hue': m.hue }} onClick={() => onNavigate(m.id)} id={`tile-${m.id}`}>
+              <span className="chip"><ModuleIcon name={m.icon} size={20} /></span>
+              <div className="vault-shortcut-body">
+                <b>{m.label}</b>
+                <small>Gmail, DigiLocker, Site IDs, Passwords, PINs &amp; 2FA · Not included in Net Worth</small>
+              </div>
+              <span className="vault-shortcut-count">{count} {count === 1 ? 'saved' : 'saved'}</span>
             </motion.button>
           );
         })}

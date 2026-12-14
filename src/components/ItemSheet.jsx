@@ -100,17 +100,17 @@ export default function ItemSheet({ module, item, initialDraft, onClose }) {
     }
     if (errors[field.key]) setErrors((e) => ({ ...e, [field.key]: undefined }));
     if (field.type === 'institution') {
-      // typing an exact institution name auto-populates its official portal
+      // typing an exact institution/service name auto-populates its official portal
       const inst = matchInstitution(value);
-      if (inst) fillFrom(inst, false);
+      if (inst) fillFrom(inst, false, field.key);
     }
   };
 
-  const fillFrom = (inst, setName = true) => {
+  const fillFrom = (inst, setName = true, fieldKey = 'institution') => {
     if (module.fields.some((f) => f.key === 'portalUrl')) setAutoNote(true);
     setDraft((d) => {
       let next = { ...d };
-      if (setName) next.institution = inst.name;
+      if (setName) next[fieldKey] = inst.name;
       const hasPortal = module.fields.some((f) => f.key === 'portalUrl');
       if (hasPortal) {
         if (auto.current.url || !d.portalUrl) {
@@ -209,7 +209,7 @@ export default function ItemSheet({ module, item, initialDraft, onClose }) {
                     value={f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key]}
                     currency={currency}
                     onChange={(v) => onEdit(f, v)}
-                    onPickInstitution={(inst) => fillFrom(inst, true)}
+                    onPickInstitution={(inst) => fillFrom(inst, true, f.key)}
                     onError={(m) => toast(m, 'danger')}
                   />
                   {f.suggestions && (
