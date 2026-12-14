@@ -11,7 +11,14 @@ const when = (ts) => (ts ? new Date(ts).toLocaleString(undefined, { dateStyle: '
 
 function Val({ field, value, currency }) {
   if (value === undefined || value === '' || value === null) return <i className="muted">empty</i>;
-  const text = field.type === 'money' || field.type === 'computed' ? formatMoney(value, currency) : field.type === 'file' ? value.name : String(value);
+  const opt = field.type === 'segmented' ? field.options?.find((o) => (typeof o === 'string' ? o : o.value) === value) : null;
+  const text = opt
+    ? (typeof opt === 'string' ? opt : opt.label)
+    : field.type === 'money' || field.type === 'computed'
+      ? formatMoney(value, currency)
+      : field.type === 'file'
+        ? value.name
+        : String(value);
   return isBadgeType(field) || field.sensitive || field.type === 'money' ? <Sensitive>{text}</Sensitive> : <>{text}</>;
 }
 

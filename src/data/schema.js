@@ -31,6 +31,26 @@ const noteGroup = () => [
   },
 ];
 
+export function equityTrackingMode(item) {
+  if (item?.trackingMode === 'portfolio' || item?.trackingMode === 'holding') return item.trackingMode;
+  if (item && ((item.quantity != null && item.quantity !== '') || (item.avgCost != null && item.avgCost !== ''))) return 'holding';
+  return 'portfolio';
+}
+
+export function equityInvestedValue(item) {
+  if (!item) return null;
+  if (equityTrackingMode(item) === 'holding') {
+    const qty = Number(item.quantity);
+    const avg = Number(item.avgCost);
+    if (qty > 0 && avg > 0) return Math.round(qty * avg * 100) / 100;
+  }
+  if (item.investedValue !== undefined && item.investedValue !== '' && item.investedValue !== null) {
+    const inv = Number(item.investedValue);
+    if (Number.isFinite(inv) && inv > 0) return inv;
+  }
+  return null;
+}
+
 export const MODULES = [
   {
     id: 'banking',
@@ -175,25 +195,45 @@ export const MODULES = [
     assist: ['userId', 'password', 'totpSecret'],
     guide: {
       intro:
-        'Log each holding (or one entry per broker account). Paste your authenticator secret and the vault becomes your offline 2FA code generator.',
+        'Log each holding individually OR track an entire broker/demat portfolio in one tile using Total Invested Value. Paste your authenticator secret to get an offline 2FA code generator.',
       terms: [
+        { t: 'Cost tracking mode', d: 'Choose "Complete Demat Portfolio" to enter your total invested value directly, or "Single Stock / Holding" to enter volume × average buying price.' },
         { t: 'Depository Participant', d: 'The depository holding your shares in electronic form: NSDL or CDSL (India), DTCC (US). It appears on your demat statement.' },
         { t: 'Trading account identity', d: 'Your client ID / UCC / account number with the broker.' },
         { t: 'TOTP secret', d: 'The base32 text (or otpauth:// link) displayed under the QR code when enabling 2FA at your broker. Never share it.' },
-        { t: 'Average capital cost', d: 'Average buy price per share. Cost basis = Volume × Average cost.' },
-        { t: 'Asset valuation', d: 'Current total market value of this holding.' },
+        { t: 'Current valuation', d: 'Current total market value of this holding or demat portfolio. When invested value is also entered, unrealized gain/loss is calculated automatically.' },
       ],
     },
+    compute: (d) => {
+      const qty = Number(d.quantity) || 0;
+      const avg = Number(d.avgCost) || 0;
+      const computedInvested = qty > 0 && avg > 0 ? Math.round(qty * avg * 100) / 100 : '';
+      return { ...d, computedInvested };
+    },
     fields: [
-      { key: 'ticker', label: 'Equity Ticker / Asset Name', type: 'text', required: true, hint: 'e.g. RELIANCE, AAPL' },
+      { key: 'ticker', label: 'Portfolio / Equity Name', type: 'text', required: true, hint: 'e.g. "Zerodha Demat Portfolio" or "RELIANCE, AAPL"' },
       { key: 'depository', label: 'Depository Participant', type: 'select', options: ['NSDL', 'CDSL', 'DTCC', 'Other'] },
       { key: 'institution', label: 'Broker Profile', type: 'institution', kind: 'k', required: true },
+      {
+        key: 'trackingMode',
+        label: 'Cost Tracking Mode',
+        type: 'segmented',
+        full: true,
+        options: [
+          { value: 'portfolio', label: 'Complete Demat Portfolio' },
+          { value: 'holding', label: 'Single Stock / Holding' },
+        ],
+        defaultValue: (d) => equityTrackingMode(d),
+        hint: 'Switch between entering Total Invested Value directly or Volume × Buying Price.',
+      },
       { key: 'userId', label: 'Trading Account Identity', type: 'userid' },
       { key: 'password', label: 'Authentication Password', type: 'secret' },
       { key: 'totpSecret', label: 'Integrated TOTP Secret', type: 'totp' },
-      { key: 'quantity', label: 'Asset Volume', type: 'number', step: 'any' },
-      { key: 'avgCost', label: 'Average Capital Cost (per unit)', type: 'money' },
-      { key: 'valuation', label: 'Asset Valuation (total)', type: 'money' },
+      { key: 'quantity', label: 'Asset Volume (Quantity)', type: 'number', step: 'any', when: (d) => equityTrackingMode(d) === 'holding' },
+      { key: 'avgCost', label: 'Average Buying Price (per unit)', type: 'money', when: (d) => equityTrackingMode(d) === 'holding' },
+      { key: 'computedInvested', label: 'Total Invested Value', type: 'computed', virtual: true, when: (d) => equityTrackingMode(d) === 'holding', hint: 'Auto = Volume × Buying Price' },
+      { key: 'investedValue', label: 'Total Invested Value', type: 'money', when: (d) => equityTrackingMode(d) === 'portfolio', hint: 'Total capital invested across this demat portfolio' },
+      { key: 'valuation', label: 'Current Valuation (total)', type: 'money' },
       ...portalGroup('Broker Smart Link').map((f) => (f.key === 'portalUrl' ? { ...f, label: 'Broker Smart Link' } : f)),
       ...noteGroup(),
     ],

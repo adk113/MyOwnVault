@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronDown, Download
 import Sensitive from './Sensitive.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { ModuleIcon } from './Icons.jsx';
-import { isBadgeType } from '../data/schema.js';
+import { equityInvestedValue, isBadgeType } from '../data/schema.js';
 import { formatMoney, hostOf, safeUrl, toNum } from '../lib/format.js';
 import { daysUntil, prettyDate, displayDate } from '../lib/dates.js';
 import { useVault } from '../state/VaultContext.jsx';
@@ -35,7 +35,10 @@ function DetailRow({ field, value, currency }) {
   if (field.type === 'money' || field.type === 'computed') content = <Sensitive>{formatMoney(value, currency, { decimals: Number(value) % 1 ? 2 : 0 })}</Sensitive>;
   else if (field.type === 'date') content = prettyDate(value);
   else if (field.type === 'month') content = displayDate(value, { monthOnly: true });
-  else if (field.type === 'url') content = safeUrl(value) ? <a href={safeUrl(value)} target="_blank" rel="noopener noreferrer">{hostOf(value)}</a> : value;
+  else if (field.type === 'segmented') {
+    const opt = field.options?.find((o) => (typeof o === 'string' ? o : o.value) === value);
+    content = opt ? (typeof opt === 'string' ? opt : opt.label) : String(value);
+  } else if (field.type === 'url') content = safeUrl(value) ? <a href={safeUrl(value)} target="_blank" rel="noopener noreferrer">{hostOf(value)}</a> : value;
   else if (field.sensitive) content = <Sensitive>{String(value)}</Sensitive>;
   else content = field.suffix ? `${value}${field.suffix}` : String(value);
   return (
@@ -73,7 +76,18 @@ export default function ItemCard({
   const apr = toNum(item.apr);
   const highApr = module.id === 'liabilities' && apr > toNum(vault.settings.aprThreshold) && toNum(item.balance) > 0;
   const util = module.id === 'credit' && toNum(item.creditLimit) > 0 ? Math.min(100, (toNum(item.outstanding) / toNum(item.creditLimit)) * 100) : null;
-  const detailFields = module.fields.filter((f) => ![module.titleKey, 'institution', 'portalNickname'].includes(f.key) && item[f.key] !== undefined && item[f.key] !== '' && item[f.key] !== null);
+  const invested = module.id === 'equities' ? equityInvestedValue(item) : null;
+  const hasValuation = item.valuation !== undefined && item.valuation !== '' && item.valuation !== null;
+  const pnl = invested !== null && hasValuation ? toNum(item.valuation) - invested : null;
+  const pnlPct = pnl !== null && invested > 0 ? (pnl / invested) * 100 : null;
+  const detailFields = module.fields.filter(
+    (f) =>
+      !f.virtual &&
+      ![module.titleKey, 'institution', 'portalNickname'].includes(f.key) &&
+      item[f.key] !== undefined &&
+      item[f.key] !== '' &&
+      item[f.key] !== null,
+  );
 
   return (
     <motion.article
@@ -132,6 +146,25 @@ export default function ItemCard({
         <span className={`metric-value ${module.headline.debt ? 'is-debt' : ''}`}>
           <Sensitive mask="••••••">{formatMoney(headVal ?? 0, currency, { decimals: Number(headVal) % 1 ? 2 : 0 })}</Sensitive>
         </span>
+        {invested !== null && (
+          <div className="card-pnl">
+            <span className="pnl-invested">
+              Invested{' '}
+              <b>
+                <Sensitive mask="••••••">{formatMoney(invested, currency, { decimals: invested % 1 ? 2 : 0 })}</Sensitive>
+              </b>
+            </span>
+            {pnl !== null && (
+              <span className={`pnl-pill ${pnl >= 0 ? 'is-gain' : 'is-loss'}`}>
+                <Sensitive mask="••••">
+                  {pnl >= 0 ? '+' : '−'}
+                  {formatMoney(Math.abs(pnl), currency, { decimals: Math.abs(pnl) % 1 ? 2 : 0 })}
+                  {pnlPct !== null ? ` (${pnl >= 0 ? '+' : '−'}${Math.abs(pnlPct).toFixed(1)}%)` : ''}
+                </Sensitive>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {util !== null && (

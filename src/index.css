@@ -352,6 +352,12 @@ textarea.input { resize: vertical; min-height: 70px; }
 .metric-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 700; }
 .metric-value { font-family: 'Outfit Variable', sans-serif; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
 .metric-value.is-debt { color: var(--danger); }
+.card-pnl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 0.8rem; }
+.pnl-invested { color: var(--muted); }
+.pnl-invested b { color: var(--text-2); font-weight: 600; }
+.pnl-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 0.74rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pnl-pill.is-gain { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.pnl-pill.is-loss { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .util { height: 5px; border-radius: 99px; background: var(--surface-3); margin-top: 10px; overflow: hidden; }
 .util span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 .util .util-hot { background: linear-gradient(90deg, var(--warn), var(--danger)); }
@@ -524,6 +530,8 @@ nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--surface-3); }
 .seg button { padding: 6px 12px; border-radius: 9px; font-size: 0.8rem; font-weight: 600; color: var(--text-2); }
 .seg button.is-on { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--accent-ink); }
+.seg-field { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; padding: 4px; gap: 4px; border: 1px solid var(--border); background: var(--surface-2); }
+.seg-field button { padding: 9px 10px; font-size: 0.84rem; text-align: center; }
 .seg em { font-style: normal; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.05em; margin-left: 4px; padding: 1px 5px; border-radius: 99px; background: color-mix(in srgb, var(--ok) 28%, transparent); color: inherit; }
 .merge-times { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
 .merge-times .is-newer { color: var(--ok); font-weight: 700; }

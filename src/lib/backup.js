@@ -47,6 +47,7 @@ function changedFields(moduleId, a, b) {
   const mod = MODULES.find((m) => m.id === moduleId);
   const diffs = [];
   for (const f of mod.fields) {
+    if (f.virtual) continue;
     const va = a[f.key] ?? '';
     const vb = b[f.key] ?? '';
     if (JSON.stringify(va) !== JSON.stringify(vb)) diffs.push({ field: f, local: a[f.key], incoming: b[f.key] });

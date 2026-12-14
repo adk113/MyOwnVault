@@ -166,6 +166,28 @@ export function FieldInput({ field, value, onChange, id, currency, onPickInstitu
           {field.options.map((o) => <option key={o}>{o}</option>)}
         </select>
       );
+    case 'segmented':
+      return (
+        <div id={id} className="seg seg-field" role="radiogroup" aria-label={field.label}>
+          {field.options.map((o) => {
+            const optVal = typeof o === 'string' ? o : o.value;
+            const optLabel = typeof o === 'string' ? o : o.label;
+            const active = value === optVal;
+            return (
+              <button
+                key={optVal}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={active ? 'is-on' : ''}
+                onClick={() => onChange(optVal)}
+              >
+                {optLabel}
+              </button>
+            );
+          })}
+        </div>
+      );
     case 'textarea':
       return <textarea id={id} className="input" rows={3} placeholder={field.placeholder} value={value || ''} onChange={(e) => onChange(e.target.value)} />;
     case 'file':

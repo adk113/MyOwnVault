@@ -5,7 +5,7 @@ import { generateTotp, isValidTotpSecret } from '../src/crypto/totp.js';
 import { daysUntil, fromISO, parseDateInput } from '../src/lib/dates.js';
 import { computeNetWorth, diversification, generateInsights } from '../src/lib/analytics.js';
 import { applyMerge, diffVaults } from '../src/lib/backup.js';
-import { MODULES, emptyVault } from '../src/data/schema.js';
+import { MODULES, emptyVault, equityInvestedValue, equityTrackingMode } from '../src/data/schema.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
@@ -217,4 +217,38 @@ test('tile reordering preserves every entry and handles edge cases safely', () =
   assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'b', 1), ['a', 'c', 'b']);
   assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'a', -1), ['a', 'b', 'c']);
   assert.deepEqual(moveIdByDelta(['a', 'b', 'c'], 'c', 1), ['a', 'b', 'c']);
+});
+
+test('equities support both complete demat portfolio invested value and single stock volume x buying price', () => {
+  // Legacy single-stock holding without trackingMode stays in holding mode and preserves quantity & avgCost
+  const legacyHolding = { id: 'e1', ticker: 'INFY', institution: 'Zerodha', quantity: 40, avgCost: 1380, valuation: 61200, updatedAt: 100 };
+  assert.equal(equityTrackingMode(legacyHolding), 'holding');
+  assert.equal(equityInvestedValue(legacyHolding), 55200);
+
+  // Legacy demat portfolio entry with only valuation defaults to portfolio mode without losing valuation
+  const legacyPortfolio = { id: 'e2', ticker: 'Zerodha Demat', institution: 'Zerodha', valuation: 420000, updatedAt: 100 };
+  assert.equal(equityTrackingMode(legacyPortfolio), 'portfolio');
+  assert.equal(equityInvestedValue(legacyPortfolio), null);
+
+  // Portfolio entry with direct Total Invested Value
+  const portfolioWithCost = { id: 'e2', ticker: 'Zerodha Demat', institution: 'Zerodha', trackingMode: 'portfolio', investedValue: 350000, valuation: 420000, updatedAt: 200 };
+  assert.equal(equityTrackingMode(portfolioWithCost), 'portfolio');
+  assert.equal(equityInvestedValue(portfolioWithCost), 350000);
+
+  // Smart delta merge handles investedValue cleanly and ignores virtual computed fields
+  const local = emptyVault();
+  local.items.equities = [legacyHolding, legacyPortfolio];
+  const incoming = emptyVault();
+  incoming.items.equities = [legacyHolding, portfolioWithCost];
+  const rows = diffVaults(local, incoming);
+  assert.equal(rows.find((r) => r.key === 'equities:e1').status, 'same');
+  const conflict = rows.find((r) => r.key === 'equities:e2');
+  assert.equal(conflict.status, 'conflict');
+  assert.ok(conflict.diffs.some((d) => d.field.key === 'investedValue' && d.incoming === 350000));
+  assert.ok(!conflict.diffs.some((d) => d.field.key === 'computedInvested'));
+
+  const merged = applyMerge(local, rows);
+  assert.equal(merged.items.equities.find((x) => x.id === 'e1').quantity, 40);
+  assert.equal(merged.items.equities.find((x) => x.id === 'e2').investedValue, 350000);
+  assert.equal(merged.items.equities.find((x) => x.id === 'e2').valuation, 420000);
 });

@@ -49,7 +49,7 @@ export default function ItemSheet({ module, item, onClose }) {
   const currency = vault.settings.currency;
   const isNew = !item;
   const [open, setOpen] = useState(true);
-  const [draft, setDraft] = useState(() => item || {});
+  const [draft, setDraft] = useState(() => (module.compute ? module.compute(item || {}) : item || {}));
   const [errors, setErrors] = useState({});
   const [autoNote, setAutoNote] = useState(false);
   // Auto-fill only overwrites link fields the user has not hand-edited.
@@ -62,7 +62,7 @@ export default function ItemSheet({ module, item, onClose }) {
   };
 
   const sections = useMemo(() => {
-    const f = module.fields;
+    const f = module.fields.filter((x) => !x.when || x.when(draft));
     return [
       { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'portal' && x.group !== 'notes' && x.group !== 'debitCard') },
       { id: 'creds', title: 'Credentials · tap-to-copy badges once saved', fields: f.filter((x) => isBadgeType(x) && x.group !== 'debitCard') },
@@ -70,7 +70,7 @@ export default function ItemSheet({ module, item, onClose }) {
       { id: 'portal', title: 'Smart Portal Link', fields: f.filter((x) => x.group === 'portal') },
       { id: 'notes', title: 'Additional Notes', fields: f.filter((x) => x.group === 'notes') },
     ].filter((s) => s.fields.length);
-  }, [module]);
+  }, [module, draft]);
 
   const set = (key, value) =>
     setDraft((d) => {
@@ -114,7 +114,8 @@ export default function ItemSheet({ module, item, onClose }) {
   const validate = () => {
     const e = {};
     for (const f of module.fields) {
-      const v = draft[f.key];
+      if (f.virtual || (f.when && !f.when(draft))) continue;
+      const v = f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key];
       if (f.required && !String(v ?? '').trim()) e[f.key] = 'Required';
       if ((f.type === 'date' || f.type === 'month') && v && !fromISO(v)) e[f.key] = 'Invalid date';
       if (f.type === 'url' && v && !safeUrl(v)) e[f.key] = 'Enter a valid http(s) address';
@@ -134,7 +135,8 @@ export default function ItemSheet({ module, item, onClose }) {
     }
     const out = {};
     for (const f of module.fields) {
-      let v = draft[f.key];
+      if (f.virtual || (f.when && !f.when(draft))) continue;
+      let v = f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key];
       if (v === undefined || v === '' || v === null) continue;
       if (f.type === 'money' || f.type === 'number' || f.type === 'computed') v = toNum(v);
       else if (f.type === 'url') v = safeUrl(v);
@@ -178,7 +180,7 @@ export default function ItemSheet({ module, item, onClose }) {
                   <FieldInput
                     field={f}
                     id={`f-${f.key}`}
-                    value={draft[f.key]}
+                    value={f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key]}
                     currency={currency}
                     onChange={(v) => onEdit(f, v)}
                     onPickInstitution={(inst) => fillFrom(inst, true)}
