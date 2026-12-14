@@ -5,11 +5,11 @@ import { generateTotp, isValidTotpSecret } from '../src/crypto/totp.js';
 import { daysUntil, fromISO, parseDateInput } from '../src/lib/dates.js';
 import { computeNetWorth, diversification, generateInsights } from '../src/lib/analytics.js';
 import { applyMerge, diffVaults } from '../src/lib/backup.js';
-import { MODULES, emptyVault, equityInvestedValue, equityTrackingMode } from '../src/data/schema.js';
+import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode } from '../src/data/schema.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
-import { moveIdByDelta, moveIdToTarget, reorderByIds } from '../src/lib/reorder.js';
+import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../src/lib/reorder.js';
 
 test('KDF uses exactly 600,000 iterations', () => assert.equal(KDF_ITERATIONS, 600000));
 
@@ -251,4 +251,40 @@ test('equities support both complete demat portfolio invested value and single s
   assert.equal(merged.items.equities.find((x) => x.id === 'e1').quantity, 40);
   assert.equal(merged.items.equities.find((x) => x.id === 'e2').investedValue, 350000);
   assert.equal(merged.items.equities.find((x) => x.id === 'e2').valuation, 420000);
+});
+
+test('assets split cleanly into Fixed and Liquid branches and roll up separately on Dashboard', () => {
+  // Legacy entries without assetGroup are inferred cleanly by category
+  assert.equal(assetGroupOf({ name: '2BHK Flat', category: 'Real Estate' }), 'fixed');
+  assert.equal(assetGroupOf({ name: 'Family Car', category: 'Motor Vehicles' }), 'fixed');
+  assert.equal(assetGroupOf({ name: 'HDFC FD', category: 'Fixed Deposits' }), 'liquid');
+  assert.equal(assetGroupOf({ name: 'RBI Bond', category: 'Government Bonds' }), 'liquid');
+  assert.equal(assetGroupOf({ name: 'Emergency Cash', category: 'Cash in Hand' }), 'liquid');
+  assert.equal(assetGroupOf({ name: 'Custom Cash', assetGroup: 'liquid' }), 'liquid');
+
+  const v = emptyVault();
+  v.items.banking = [{ id: 'b1', balance: 50000 }];
+  v.items.assets = [
+    { id: 'a1', name: '2BHK Flat', category: 'Real Estate', currentValue: 5000000 },
+    { id: 'a2', name: 'HDFC FD', category: 'Fixed Deposits', currentValue: 300000 },
+    { id: 'a3', name: 'Emergency Cash', assetGroup: 'liquid', category: 'Cash in Hand', currentValue: 100000 },
+    { id: 'a4', name: 'Car', assetGroup: 'fixed', category: 'Motor Vehicles', currentValue: 400000 },
+  ];
+  const nw = computeNetWorth(v);
+  assert.equal(nw.assetSplit.fixed, 5400000);
+  assert.equal(nw.assetSplit.fixedCount, 2);
+  assert.equal(nw.assetSplit.liquid, 400000);
+  assert.equal(nw.assetSplit.liquidCount, 2);
+  assert.equal(nw.byClass['Fixed Assets'], 5400000);
+  assert.equal(nw.byClass['Liquid Assets'], 400000);
+  assert.equal(nw.assetSplit.totalLiquidWealth, 450000);
+  assert.equal(nw.assetSplit.totalFixedWealth, 5400000);
+
+  const div = diversification(v);
+  assert.equal(div.find((d) => d.name === 'Fixed Assets').value, 5400000);
+  assert.equal(div.find((d) => d.name === 'Liquid Assets').value, 400000);
+
+  // Reordering within only the liquid branch keeps fixed items in place
+  const subsetReordered = reorderSubsetByIds(v.items.assets, ['a3', 'a2']);
+  assert.deepEqual(subsetReordered.map((x) => x.id), ['a1', 'a3', 'a2', 'a4']);
 });

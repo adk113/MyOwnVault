@@ -31,6 +31,23 @@ const noteGroup = () => [
   },
 ];
 
+export const FIXED_ASSET_CATEGORIES = ['Real Estate', 'Land / Plot', 'Motor Vehicles', 'Other Fixed Asset'];
+export const LIQUID_ASSET_CATEGORIES = [
+  'Cash in Hand',
+  'Fixed Deposits',
+  'Recurring Deposits',
+  'Government Bonds',
+  'Money Lent / Receivable',
+  'Foreign Currency',
+  'Other Liquid Asset',
+];
+
+export function assetGroupOf(item) {
+  if (item?.assetGroup === 'fixed' || item?.assetGroup === 'liquid') return item.assetGroup;
+  if (item?.category && LIQUID_ASSET_CATEGORIES.includes(item.category)) return 'liquid';
+  return 'fixed';
+}
+
 export function equityTrackingMode(item) {
   if (item?.trackingMode === 'portfolio' || item?.trackingMode === 'holding') return item.trackingMode;
   if (item && ((item.quantity != null && item.quantity !== '') || (item.avgCost != null && item.avgCost !== ''))) return 'holding';
@@ -280,37 +297,60 @@ export const MODULES = [
   },
   {
     id: 'assets',
-    label: 'Tangible & Fixed Assets',
-    short: 'Fixed Assets',
-    singular: 'Fixed Asset',
+    label: 'Assets (Fixed & Liquid)',
+    short: 'Assets',
+    singular: 'Asset',
     icon: 'Building2',
     hue: 12,
     titleKey: 'name',
     subtitleKey: 'category',
-    headline: { key: 'currentValue', label: 'Appraised Value' },
-    assetClass: 'Fixed & Real Assets',
+    headline: { key: 'currentValue', label: 'Current Value' },
+    assetClass: 'Fixed Assets',
     valueKey: 'currentValue',
     badges: ['registrationId'],
     assist: ['registrationId'],
+    branches: [
+      { id: 'fixed', label: 'Fixed Assets', short: 'Fixed', hue: 12 },
+      { id: 'liquid', label: 'Liquid Assets', short: 'Liquid (Cash / Money)', hue: 188 },
+    ],
+    branchOf: assetGroupOf,
     guide: {
       intro:
-        'Property, vehicles, fixed deposits and bonds. Maturity dates within 7 days appear in Insights & Alerts.',
+        'Organize your wealth into two branches: Fixed Assets (real estate, land, vehicles) and Liquid Assets (cash in hand, FDs, bonds, receivables). Maturity dates within 7 days appear in Insights & Alerts.',
       terms: [
-        { t: 'Legal registration / policy ID', d: 'Property registration or survey number, vehicle RC number, FD receipt number, bond certificate / ISIN.' },
-        { t: 'Acquisition timeline', d: 'Date you bought or opened the asset.' },
-        { t: 'Yield value at maturity', d: 'Total amount you will receive when a deposit/bond matures.' },
-        { t: 'Physical repository', d: 'Where the original documents/asset are kept – locker number, bank branch, folder, etc.' },
+        { t: 'Fixed Assets', d: 'Physical or illiquid holdings such as real estate, plots/land, and motor vehicles.' },
+        { t: 'Liquid Assets (Cash / Money)', d: 'Cash in hand, emergency funds, fixed/recurring deposits, government bonds, foreign currency, or money lent/receivable.' },
+        { t: 'Registration / Receipt / Reference ID', d: 'Property registration or survey number, vehicle RC number, FD receipt number, bond ISIN, or loan reference.' },
+        { t: 'Maturity / Expected Value', d: 'Optional. Total amount you will receive when a deposit, bond, or receivable matures.' },
+        { t: 'Physical / Storage Location', d: 'Where the original documents, cash, or asset are kept – locker, home safe, bank branch, borrower name, etc.' },
       ],
     },
     fields: [
-      { key: 'name', label: 'Nomenclature', type: 'text', required: true, hint: 'e.g. "2BHK – Pune" or "HDFC FD #2"' },
-      { key: 'category', label: 'Categorization', type: 'select', options: ['Real Estate', 'Motor Vehicles', 'Fixed Deposits', 'Government Bonds'] },
-      { key: 'registrationId', label: 'Legal Registration / Policy Identification', type: 'text', copy: true, sensitive: true },
-      { key: 'acquisitionDate', label: 'Acquisition Timeline', type: 'date' },
-      { key: 'maturityDate', label: 'Maturity Timestamp', type: 'date' },
-      { key: 'maturityValue', label: 'Yield Value at Maturity', type: 'money' },
-      { key: 'currentValue', label: 'Current Appraised Valuation', type: 'money' },
-      { key: 'location', label: 'Physical Repository Coordinates', type: 'text', sensitive: true, full: true },
+      {
+        key: 'assetGroup',
+        label: 'Asset Branch',
+        type: 'segmented',
+        full: true,
+        options: [
+          { value: 'fixed', label: 'Fixed Asset' },
+          { value: 'liquid', label: 'Liquid Asset (Cash / Money)' },
+        ],
+        defaultValue: (d) => assetGroupOf(d),
+        hint: 'Fixed Assets cover real estate & vehicles; Liquid Assets cover cash, FDs, bonds & receivables.',
+      },
+      { key: 'name', label: 'Asset Name', type: 'text', required: true, hint: 'e.g. "2BHK – Pune", "Emergency Cash", or "HDFC FD #2"' },
+      {
+        key: 'category',
+        label: 'Category',
+        type: 'select',
+        options: (d) => (assetGroupOf(d) === 'liquid' ? LIQUID_ASSET_CATEGORIES : FIXED_ASSET_CATEGORIES),
+      },
+      { key: 'registrationId', label: 'Registration / Receipt / Reference ID', type: 'text', copy: true, sensitive: true },
+      { key: 'acquisitionDate', label: 'Acquisition / Start Date', type: 'date' },
+      { key: 'maturityDate', label: 'Maturity / Due Date (optional)', type: 'date' },
+      { key: 'maturityValue', label: 'Maturity / Expected Value (optional)', type: 'money' },
+      { key: 'currentValue', label: 'Current Valuation / Amount', type: 'money' },
+      { key: 'location', label: 'Physical / Storage Location', type: 'text', sensitive: true, full: true, hint: 'Locker, home safe, bank branch, borrower name, etc.' },
       ...noteGroup(),
     ],
   },
@@ -433,7 +473,7 @@ export const MODULE_MAP = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 export const SECRET_TYPES = new Set(['secret', 'userid', 'pin', 'totp', 'cardnumber', 'idnum']);
 export const isBadgeType = (f) => SECRET_TYPES.has(f.type);
 
-export const ASSET_CLASSES = ['Cash', 'Stocks', 'Mutual Funds', 'Retirement', 'Precious Metals', 'Fixed & Real Assets', 'Insurance & Protection'];
+export const ASSET_CLASSES = ['Cash', 'Liquid Assets', 'Stocks', 'Mutual Funds', 'Retirement', 'Precious Metals', 'Fixed Assets', 'Insurance & Protection'];
 
 export const emptyVault = () => ({
   v: 1,

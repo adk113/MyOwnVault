@@ -43,13 +43,16 @@ function GuideBanner({ module, defaultOpen }) {
   );
 }
 
-export default function ItemSheet({ module, item, onClose }) {
+export default function ItemSheet({ module, item, initialDraft, onClose }) {
   const { vault, upsertItem } = useVault();
   const { toast } = useUI();
   const currency = vault.settings.currency;
   const isNew = !item;
   const [open, setOpen] = useState(true);
-  const [draft, setDraft] = useState(() => (module.compute ? module.compute(item || {}) : item || {}));
+  const [draft, setDraft] = useState(() => {
+    const seed = item || initialDraft || {};
+    return module.compute ? module.compute(seed) : seed;
+  });
   const [errors, setErrors] = useState({});
   const [autoNote, setAutoNote] = useState(false);
   // Auto-fill only overwrites link fields the user has not hand-edited.
@@ -82,7 +85,19 @@ export default function ItemSheet({ module, item, onClose }) {
   const onEdit = (field, value) => {
     if (field.key === 'portalUrl') auto.current.url = false;
     if (field.key === 'portalNickname') auto.current.nick = false;
-    set(field.key, value);
+    if (field.key === 'assetGroup') {
+      setDraft((d) => {
+        let next = { ...d, assetGroup: value };
+        const catField = module.fields.find((x) => x.key === 'category');
+        if (catField && typeof catField.options === 'function') {
+          const validOpts = catField.options(next);
+          if (next.category && !validOpts.includes(next.category)) next.category = '';
+        }
+        return module.compute ? module.compute(next) : next;
+      });
+    } else {
+      set(field.key, value);
+    }
     if (errors[field.key]) setErrors((e) => ({ ...e, [field.key]: undefined }));
     if (field.type === 'institution') {
       // typing an exact institution name auto-populates its official portal
@@ -178,7 +193,18 @@ export default function ItemSheet({ module, item, onClose }) {
                     {f.required && <em>*</em>}
                   </label>
                   <FieldInput
-                    field={f}
+                    field={
+                      typeof f.options === 'function'
+                        ? {
+                            ...f,
+                            options: (() => {
+                              const resolved = f.options(draft);
+                              const cur = draft[f.key];
+                              return cur && !resolved.includes(cur) ? [cur, ...resolved] : resolved;
+                            })(),
+                          }
+                        : f
+                    }
                     id={`f-${f.key}`}
                     value={f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key]}
                     currency={currency}

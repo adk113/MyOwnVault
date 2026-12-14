@@ -10,6 +10,7 @@ import { useVault } from '../state/VaultContext.jsx';
 
 export const CLASS_COLORS = [
   'hsl(188 90% 52%)',
+  'hsl(198 92% 60%)',
   'hsl(32 95% 58%)',
   'hsl(152 70% 48%)',
   'hsl(222 90% 66%)',
@@ -51,6 +52,20 @@ function NetWorthCard({ nw, currency }) {
           <span className="dot dot-bad" /> Liabilities
           <b><Sensitive>{formatMoney(nw.debt, currency)}</Sensitive></b>
         </div>
+        {nw.assets > 0 && (
+          <div className="hero-liquidity">
+            <span className="liq-pill liq-liquid">
+              Liquid Wealth:{' '}
+              <b><Sensitive>{formatMoney(nw.assetSplit.totalLiquidWealth, currency)}</Sensitive></b>
+              <small>({formatPct((nw.assetSplit.totalLiquidWealth / nw.assets) * 100)})</small>
+            </span>
+            <span className="liq-pill liq-fixed">
+              Fixed &amp; Long-Term:{' '}
+              <b><Sensitive>{formatMoney(nw.assetSplit.totalFixedWealth, currency)}</Sensitive></b>
+              <small>({formatPct((nw.assetSplit.totalFixedWealth / nw.assets) * 100)})</small>
+            </span>
+          </div>
+        )}
       </div>
     </motion.section>
   );
@@ -159,6 +174,12 @@ export default function Dashboard({ onNavigate }) {
               <span className="tile-name">{m.short}</span>
               <span className="tile-count">{s.count} {s.count === 1 ? 'entry' : 'entries'}</span>
               <b className={`tile-total ${MODULE_MAP[m.id].isLiability ? 'is-debt' : ''}`}><Sensitive>{formatMoney(s.total, currency)}</Sensitive></b>
+              {m.id === 'assets' && (nw.assetSplit.fixedCount > 0 || nw.assetSplit.liquidCount > 0) && (
+                <span className="tile-split">
+                  <span>Fixed: <Sensitive>{formatMoney(nw.assetSplit.fixed, currency)}</Sensitive></span>
+                  <span>Liquid: <Sensitive>{formatMoney(nw.assetSplit.liquid, currency)}</Sensitive></span>
+                </span>
+              )}
             </motion.button>
           );
         })}

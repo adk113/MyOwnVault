@@ -8,7 +8,7 @@ import Sensitive from './Sensitive.jsx';
 import { Modal } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { formatMoney, safeUrl, toNum } from '../lib/format.js';
-import { moveIdByDelta, moveIdToTarget, reorderByIds } from '../lib/reorder.js';
+import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../lib/reorder.js';
 import { useVault } from '../state/VaultContext.jsx';
 import { useUI } from '../state/UIContext.jsx';
 
@@ -22,34 +22,66 @@ export default function ModuleView({ module }) {
   const [reorderMode, setReorderMode] = useState(false);
   const [draggingId, setDraggingId] = useState(null);
   const [dragOrder, setDragOrder] = useState(null);
+  const [branch, setBranch] = useState('all');
   const dragCleanupRef = useRef(null);
 
   const items = vault.items[module.id];
-  const total = items.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
-  const canReorder = items.length > 1 && !query.trim();
+  const hasBranches = Array.isArray(module.branches) && module.branches.length > 0 && typeof module.branchOf === 'function';
+  const branchStats = useMemo(() => {
+    if (!hasBranches) return null;
+    const stats = Object.fromEntries(module.branches.map((b) => [b.id, { count: 0, total: 0 }]));
+    for (const it of items) {
+      const bid = module.branchOf(it);
+      if (stats[bid]) {
+        stats[bid].count += 1;
+        stats[bid].total += toNum(it[module.valueKey]);
+      }
+    }
+    return stats;
+  }, [hasBranches, items, module]);
+
+  const branchItems = useMemo(
+    () => (hasBranches && branch !== 'all' ? items.filter((it) => module.branchOf(it) === branch) : items),
+    [hasBranches, branch, items, module],
+  );
+  const total = branchItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
+  const allTotal = items.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
+  const canReorder = branchItems.length > 1 && !query.trim();
   const activeReorderMode = reorderMode && canReorder;
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((it) => [it[module.titleKey], it[module.subtitleKey], it.institution, it.portalNickname, it.notes].some((v) => String(v || '').toLowerCase().includes(q)));
-  }, [items, query, module]);
+    if (!q) return branchItems;
+    return branchItems.filter((it) => [it[module.titleKey], it[module.subtitleKey], it.institution, it.portalNickname, it.notes].some((v) => String(v || '').toLowerCase().includes(q)));
+  }, [branchItems, query, module]);
 
   const displayItems = useMemo(
-    () => (dragOrder ? reorderByIds(items, dragOrder) : filtered),
-    [dragOrder, items, filtered],
+    () => (dragOrder ? reorderByIds(branchItems, dragOrder) : filtered),
+    [dragOrder, branchItems, filtered],
+  );
+
+  const commitOrder = useCallback(
+    (orderedVisibleIds) => {
+      if (hasBranches && branch !== 'all') {
+        const mergedFull = reorderSubsetByIds(items, orderedVisibleIds).map((it) => it.id);
+        reorderItems(module.id, mergedFull);
+      } else {
+        reorderItems(module.id, orderedVisibleIds);
+      }
+    },
+    [hasBranches, branch, items, module.id, reorderItems],
   );
 
   const moveCard = useCallback(
     (id, delta) => {
       if (!canReorder) return;
-      const ids = items.map((it) => it.id);
+      const ids = branchItems.map((it) => it.id);
       const next = moveIdByDelta(ids, id, delta);
-      if (next !== ids) reorderItems(module.id, next);
+      if (next !== ids) commitOrder(next);
     },
-    [canReorder, items, module.id, reorderItems],
+    [canReorder, branchItems, commitOrder],
   );
 
   const startDrag = useCallback(
@@ -58,7 +90,7 @@ export default function ModuleView({ module }) {
       e.preventDefault();
       dragCleanupRef.current?.();
 
-      const startOrder = items.map((it) => it.id);
+      const startOrder = branchItems.map((it) => it.id);
       let currentOrder = startOrder;
       let lastSwap = { targetId: null, at: 0 };
       let pointerY = e.clientY;
@@ -108,7 +140,7 @@ export default function ModuleView({ module }) {
         setDraggingId(null);
         setDragOrder(null);
         if (commitChanges && currentOrder.some((cid, idx) => cid !== startOrder[idx])) {
-          reorderItems(module.id, currentOrder);
+          commitOrder(currentOrder);
           toast('Order updated');
         }
       };
@@ -121,7 +153,7 @@ export default function ModuleView({ module }) {
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onCancel);
     },
-    [canReorder, items, module.id, reorderItems, toast],
+    [canReorder, branchItems, commitOrder, toast],
   );
 
   const launch = (item) => {
@@ -138,7 +170,7 @@ export default function ModuleView({ module }) {
         <div className="module-titles">
           <h1>{module.label}</h1>
           <p>
-            {items.length} {items.length === 1 ? 'entry' : 'entries'} ·{' '}
+            {branchItems.length} {branchItems.length === 1 ? 'entry' : 'entries'} ·{' '}
             <b><Sensitive>{formatMoney(total, vault.settings.currency)}</Sensitive></b> {module.isLiability ? 'owed' : 'total value'}
           </p>
         </div>
@@ -166,6 +198,40 @@ export default function ModuleView({ module }) {
         </div>
       </div>
 
+      {hasBranches && (
+        <div className="branch-tabs" role="tablist" aria-label="Asset branches">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={branch === 'all'}
+            className={`branch-tab ${branch === 'all' ? 'is-active' : ''}`}
+            onClick={() => setBranch('all')}
+            id="branch-all"
+          >
+            <span className="branch-tab-name">All Assets <em>{items.length}</em></span>
+            <small><Sensitive>{formatMoney(allTotal, vault.settings.currency)}</Sensitive></small>
+          </button>
+          {module.branches.map((b) => {
+            const st = branchStats[b.id];
+            return (
+              <button
+                key={b.id}
+                type="button"
+                role="tab"
+                aria-selected={branch === b.id}
+                className={`branch-tab ${branch === b.id ? 'is-active' : ''}`}
+                style={{ '--hue': b.hue }}
+                onClick={() => setBranch(b.id)}
+                id={`branch-${b.id}`}
+              >
+                <span className="branch-tab-name">{b.short} <em>{st.count}</em></span>
+                <small><Sensitive>{formatMoney(st.total, vault.settings.currency)}</Sensitive></small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {activeReorderMode && (
         <div className="reorder-banner" role="status">
           <ArrowUpDown size={15} />
@@ -173,12 +239,21 @@ export default function ModuleView({ module }) {
         </div>
       )}
 
-      {items.length === 0 ? (
+      {branchItems.length === 0 ? (
         <motion.div className="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
           <span className="chip chip-xl"><ModuleIcon name={module.icon} size={34} /></span>
-          <h3>No {module.short.toLowerCase()} yet</h3>
+          <h3>
+            {hasBranches && branch !== 'all'
+              ? `No ${module.branches.find((b) => b.id === branch)?.label.toLowerCase()} yet`
+              : `No ${module.short.toLowerCase()} yet`}
+          </h3>
           <p>{module.guide.intro}</p>
-          <button className="btn btn-primary" onClick={() => setEditing({ item: null })}><Plus size={16} /> Add your first {module.singular.toLowerCase()}</button>
+          <button className="btn btn-primary" onClick={() => setEditing({ item: null })}>
+            <Plus size={16} /> Add{' '}
+            {hasBranches && branch !== 'all'
+              ? module.branches.find((b) => b.id === branch)?.label.replace(/s$/, '')
+              : `your first ${module.singular.toLowerCase()}`}
+          </button>
         </motion.div>
       ) : (
         <motion.div layout className="deck">
@@ -206,7 +281,15 @@ export default function ModuleView({ module }) {
         </motion.div>
       )}
 
-      {editing && <ItemSheet key={editing.item?.id || 'new'} module={module} item={editing.item} onClose={() => setEditing(null)} />}
+      {editing && (
+        <ItemSheet
+          key={editing.item?.id || `new-${branch}`}
+          module={module}
+          item={editing.item}
+          initialDraft={hasBranches && branch !== 'all' ? { assetGroup: branch } : undefined}
+          onClose={() => setEditing(null)}
+        />
+      )}
       <AssistDrawer module={module} item={assist} onClose={() => setAssist(null)} />
 
       <Modal

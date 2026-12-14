@@ -75,6 +75,8 @@ export default function ItemCard({
   const badgeFields = module.badges.map((k) => module.fields.find((f) => f.key === k)).filter((f) => f && item[f.key]);
   const apr = toNum(item.apr);
   const highApr = module.id === 'liabilities' && apr > toNum(vault.settings.aprThreshold) && toNum(item.balance) > 0;
+  const branchId = typeof module.branchOf === 'function' ? module.branchOf(item) : null;
+  const branchMeta = branchId ? module.branches?.find((b) => b.id === branchId) : null;
   const util = module.id === 'credit' && toNum(item.creditLimit) > 0 ? Math.min(100, (toNum(item.outstanding) / toNum(item.creditLimit)) * 100) : null;
   const invested = module.id === 'equities' ? equityInvestedValue(item) : null;
   const hasValuation = item.valuation !== undefined && item.valuation !== '' && item.valuation !== null;
@@ -115,6 +117,7 @@ export default function ItemCard({
           {subtitle && <p>{subtitle}</p>}
         </div>
         <div className="card-flags">
+          {branchMeta && <span className={`flag flag-${branchMeta.id}`}>{branchMeta.id === 'liquid' ? 'Liquid' : 'Fixed'}</span>}
           {chip && <span className="flag flag-warn"><CalendarClock size={12} /> {chip}</span>}
           {highApr && <span className="flag flag-danger"><AlertTriangle size={12} /> {apr}% APR</span>}
         </div>

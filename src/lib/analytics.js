@@ -1,4 +1,4 @@
-import { ASSET_CLASSES, MODULES } from '../data/schema.js';
+import { ASSET_CLASSES, MODULES, assetGroupOf } from '../data/schema.js';
 import { toNum } from './format.js';
 import { daysUntil } from './dates.js';
 
@@ -8,6 +8,7 @@ const sum = (list, key) => list.reduce((a, it) => a + toNum(it[key]), 0);
 export function computeNetWorth(vault) {
   const byClass = Object.fromEntries(ASSET_CLASSES.map((c) => [c, 0]));
   const modules = {};
+  const assetSplit = { fixed: 0, liquid: 0, fixedCount: 0, liquidCount: 0, totalLiquidWealth: 0, totalFixedWealth: 0 };
   let assets = 0;
   let debt = 0;
   for (const m of MODULES) {
@@ -15,12 +16,28 @@ export function computeNetWorth(vault) {
     const total = sum(list, m.valueKey);
     modules[m.id] = { count: list.length, total };
     if (m.isLiability) debt += total;
-    else {
+    else if (m.id === 'assets') {
+      assets += total;
+      for (const it of list) {
+        const val = toNum(it[m.valueKey]);
+        if (assetGroupOf(it) === 'liquid') {
+          byClass['Liquid Assets'] += val;
+          assetSplit.liquid += val;
+          assetSplit.liquidCount += 1;
+        } else {
+          byClass['Fixed Assets'] += val;
+          assetSplit.fixed += val;
+          assetSplit.fixedCount += 1;
+        }
+      }
+    } else {
       assets += total;
       byClass[m.assetClass] += total;
     }
   }
-  return { assets, debt, net: assets - debt, byClass, modules };
+  assetSplit.totalLiquidWealth = byClass.Cash + byClass['Liquid Assets'] + byClass.Stocks + byClass['Mutual Funds'];
+  assetSplit.totalFixedWealth = byClass['Fixed Assets'] + byClass.Retirement + byClass['Precious Metals'] + byClass['Insurance & Protection'];
+  return { assets, debt, net: assets - debt, byClass, modules, assetSplit };
 }
 
 export function diversification(vault) {

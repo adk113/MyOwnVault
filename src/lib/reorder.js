@@ -21,6 +21,25 @@ export function reorderByIds(list, orderedIds) {
   return next;
 }
 
+export function reorderSubsetByIds(list, subsetOrderedIds) {
+  if (!Array.isArray(list) || list.length <= 1 || !Array.isArray(subsetOrderedIds) || subsetOrderedIds.length === 0) {
+    return list || [];
+  }
+  const subsetSet = new Set(subsetOrderedIds);
+  const map = new Map(list.map((it) => [it.id, it]));
+  const orderedSubset = [];
+  const seen = new Set();
+  for (const id of subsetOrderedIds) {
+    const it = map.get(id);
+    if (it && !seen.has(id)) {
+      orderedSubset.push(it);
+      seen.add(id);
+    }
+  }
+  let idx = 0;
+  return list.map((it) => (subsetSet.has(it.id) && idx < orderedSubset.length ? orderedSubset[idx++] : it));
+}
+
 export function moveIdToTarget(ids, fromId, toId) {
   if (!Array.isArray(ids) || fromId === toId) return ids;
   const from = ids.indexOf(fromId);
