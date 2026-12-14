@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, CalendarClock, ChevronDown, Download, ExternalLink, Pencil, Rocket, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronDown, Download, ExternalLink, Pencil, Rocket, StickyNote, Trash2 } from 'lucide-react';
 import Sensitive from './Sensitive.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { ModuleIcon } from './Icons.jsx';
@@ -39,7 +39,7 @@ function DetailRow({ field, value, currency }) {
   else if (field.sensitive) content = <Sensitive>{String(value)}</Sensitive>;
   else content = field.suffix ? `${value}${field.suffix}` : String(value);
   return (
-    <div className="detail">
+    <div className={`detail ${field.type === 'textarea' ? 'detail-full detail-notes' : ''}`}>
       <span className="detail-label">{field.label}</span>
       <span className="detail-value">{content}</span>
     </div>
@@ -108,6 +108,11 @@ export default function ItemCard({ module, item, index, onEdit, onDelete, onLaun
         {url && (
           <button className="btn btn-primary btn-sm" onClick={() => onLaunch(item)} title={`Open ${hostOf(url)} with the copy drawer`} id={`launch-${item.id}`}>
             <Rocket size={14} /> {item.portalNickname || 'Launch portal'} <ExternalLink size={12} />
+          </button>
+        )}
+        {item.notes && (
+          <button type="button" className="note-chip" onClick={() => setOpen((o) => !o)} title={open ? 'Hide additional notes' : 'View additional notes'}>
+            <StickyNote size={13} /> Note
           </button>
         )}
         <span className="spacer" />

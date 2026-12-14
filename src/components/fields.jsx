@@ -167,7 +167,7 @@ export function FieldInput({ field, value, onChange, id, currency, onPickInstitu
         </select>
       );
     case 'textarea':
-      return <textarea id={id} className="input" rows={3} value={value || ''} onChange={(e) => onChange(e.target.value)} />;
+      return <textarea id={id} className="input" rows={3} placeholder={field.placeholder} value={value || ''} onChange={(e) => onChange(e.target.value)} />;
     case 'file':
       return <FileInput id={id} value={value} onChange={onChange} onError={onError} />;
     case 'money':

@@ -47,7 +47,10 @@ const hydrate = (v) => {
   return {
     ...base,
     ...v,
-    items: Object.fromEntries(MODULES.map((m) => [m.id, v.items?.[m.id] || []])),
+    items: {
+      ...(v.items || {}),
+      ...Object.fromEntries(MODULES.map((m) => [m.id, v.items?.[m.id] || []])),
+    },
     settings: { ...base.settings, ...(v.settings || {}) },
   };
 };

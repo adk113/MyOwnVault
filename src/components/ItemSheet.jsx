@@ -64,9 +64,10 @@ export default function ItemSheet({ module, item, onClose }) {
   const sections = useMemo(() => {
     const f = module.fields;
     return [
-      { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'portal') },
+      { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'portal' && x.group !== 'notes') },
       { id: 'creds', title: 'Credentials · tap-to-copy badges once saved', fields: f.filter(isBadgeType) },
       { id: 'portal', title: 'Smart Portal Link', fields: f.filter((x) => x.group === 'portal') },
+      { id: 'notes', title: 'Additional Notes', fields: f.filter((x) => x.group === 'notes') },
     ].filter((s) => s.fields.length);
   }, [module]);
 
@@ -136,7 +137,10 @@ export default function ItemSheet({ module, item, onClose }) {
       if (v === undefined || v === '' || v === null) continue;
       if (f.type === 'money' || f.type === 'number' || f.type === 'computed') v = toNum(v);
       else if (f.type === 'url') v = safeUrl(v);
-      else if (typeof v === 'string') v = v.trim();
+      else if (typeof v === 'string') {
+        v = v.trim();
+        if (!v) continue;
+      }
       out[f.key] = v;
     }
     upsertItem(module.id, { ...(item ? { id: item.id, createdAt: item.createdAt } : {}), ...out });
@@ -165,7 +169,7 @@ export default function ItemSheet({ module, item, onClose }) {
             <h4 className="form-section-title">{s.title}</h4>
             <div className="form-grid">
               {s.fields.map((f) => (
-                <div key={f.key} className={`field ${f.full || f.type === 'file' || f.type === 'url' ? 'full' : ''} ${errors[f.key] ? 'has-error' : ''}`}>
+                <div key={f.key} className={`field ${f.full || f.type === 'file' || f.type === 'url' || f.type === 'textarea' ? 'full' : ''} ${errors[f.key] ? 'has-error' : ''}`}>
                   <label htmlFor={`f-${f.key}`}>
                     {f.label}
                     {f.required && <em>*</em>}

@@ -19,6 +19,18 @@ const portalGroup = (urlLabel, nickHint = 'e.g. "Salary account login"') => [
   },
 ];
 
+const noteGroup = () => [
+  {
+    key: 'notes',
+    label: 'Additional Notes',
+    type: 'textarea',
+    group: 'notes',
+    full: true,
+    placeholder: 'Add any extra notes, reminders, or comments…',
+    hint: 'Optional free-form notes – stored encrypted inside your local vault.',
+  },
+];
+
 export const MODULES = [
   {
     id: 'banking',
@@ -57,6 +69,7 @@ export const MODULES = [
       { key: 'balance', label: 'Localized Balance', type: 'money' },
       { key: 'support', label: 'Customer Support Line', type: 'tel', copy: true },
       ...portalGroup('Official Web Portal URL'),
+      ...noteGroup(),
     ],
   },
   {
@@ -97,6 +110,7 @@ export const MODULES = [
       { key: 'outstanding', label: 'Real-time Outstanding Balance', type: 'money' },
       { key: 'dueDate', label: 'Payment Maturity Date', type: 'date' },
       ...portalGroup('Official Card Portal URL'),
+      ...noteGroup(),
     ],
   },
   {
@@ -138,6 +152,7 @@ export const MODULES = [
       { key: 'statement', label: 'Statement Attachment (Encrypted Blob)', type: 'file', full: true },
       { key: 'portalNickname', label: 'Portal Nickname', type: 'text', group: 'portal' },
       { key: 'portalUrl', label: 'AMC Portal Link', type: 'url', group: 'portal', hint: 'Auto-filled from the offline institution dictionary.' },
+      ...noteGroup(),
     ],
   },
   {
@@ -176,6 +191,7 @@ export const MODULES = [
       { key: 'avgCost', label: 'Average Capital Cost (per unit)', type: 'money' },
       { key: 'valuation', label: 'Asset Valuation (total)', type: 'money' },
       ...portalGroup('Broker Smart Link').map((f) => (f.key === 'portalUrl' ? { ...f, label: 'Broker Smart Link' } : f)),
+      ...noteGroup(),
     ],
   },
   {
@@ -215,6 +231,7 @@ export const MODULES = [
       { key: 'employerContribution', label: 'Employer Contribution Details', type: 'text', hint: 'if applicable' },
       { key: 'lockIn', label: 'Lock-in Period / Maturity Date', type: 'date' },
       ...portalGroup('Government / Corporate Portal Link'),
+      ...noteGroup(),
     ],
   },
   {
@@ -250,6 +267,7 @@ export const MODULES = [
       { key: 'maturityValue', label: 'Yield Value at Maturity', type: 'money' },
       { key: 'currentValue', label: 'Current Appraised Valuation', type: 'money' },
       { key: 'location', label: 'Physical Repository Coordinates', type: 'text', sensitive: true, full: true },
+      ...noteGroup(),
     ],
   },
   {
@@ -286,6 +304,7 @@ export const MODULES = [
       { key: 'emi', label: 'Fixed Monthly Installment (EMI)', type: 'money' },
       { key: 'paymentDeadline', label: 'Monthly Payment Deadline', type: 'date' },
       ...portalGroup('Lender Payment Portal Link'),
+      ...noteGroup(),
     ],
   },
   {
@@ -325,6 +344,7 @@ export const MODULES = [
       { key: 'support', label: 'Secure Support / Claims Contact Line', type: 'tel', copy: true },
       { key: 'statement', label: 'Digital Policy Attachment (Encrypted Blob)', type: 'file', full: true },
       ...portalGroup('Claims Portal Smart Link'),
+      ...noteGroup(),
     ],
   },
   {
@@ -359,6 +379,7 @@ export const MODULES = [
       { key: 'costBasis', label: 'Capital Investment Basis', type: 'money' },
       { key: 'estValue', label: 'Estimated Realizable Value', type: 'money' },
       { key: 'location', label: 'Vault / Physical Coordinates', type: 'text', sensitive: true, full: true },
+      ...noteGroup(),
     ],
   },
 ];

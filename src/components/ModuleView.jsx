@@ -24,7 +24,7 @@ export default function ModuleView({ module }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items;
-    return items.filter((it) => [it[module.titleKey], it[module.subtitleKey], it.institution, it.portalNickname].some((v) => String(v || '').toLowerCase().includes(q)));
+    return items.filter((it) => [it[module.titleKey], it[module.subtitleKey], it.institution, it.portalNickname, it.notes].some((v) => String(v || '').toLowerCase().includes(q)));
   }, [items, query, module]);
 
   const launch = (item) => {

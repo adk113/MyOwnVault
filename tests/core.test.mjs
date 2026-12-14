@@ -5,7 +5,7 @@ import { generateTotp, isValidTotpSecret } from '../src/crypto/totp.js';
 import { daysUntil, fromISO, parseDateInput } from '../src/lib/dates.js';
 import { computeNetWorth, diversification, generateInsights } from '../src/lib/analytics.js';
 import { applyMerge, diffVaults } from '../src/lib/backup.js';
-import { emptyVault } from '../src/data/schema.js';
+import { MODULES, emptyVault } from '../src/data/schema.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
@@ -114,4 +114,41 @@ test('institution dictionary auto-fills official portals', () => {
 test('safeUrl blocks non-http schemes', () => {
   assert.equal(safeUrl('javascript:alert(1)'), null);
   assert.equal(safeUrl('hdfcbank.com'), 'https://hdfcbank.com/');
+});
+
+test('every category includes an Additional Notes section field', () => {
+  assert.equal(MODULES.length, 9);
+  for (const mod of MODULES) {
+    const noteField = mod.fields.find((f) => f.key === 'notes');
+    assert.ok(noteField, `Missing notes field in module ${mod.id}`);
+    assert.equal(noteField.label, 'Additional Notes');
+    assert.equal(noteField.type, 'textarea');
+    assert.equal(noteField.group, 'notes');
+    assert.equal(noteField.required, undefined);
+  }
+});
+
+test('legacy entries without notes are preserved and merge cleanly with notes updates', () => {
+  const local = emptyVault();
+  local.items.banking = [{ id: 'b1', nickname: 'Salary', institution: 'HDFC Bank', balance: 50000, updatedAt: 100 }];
+  local.items.commodities = [{ id: 'c1', description: 'Gold Coin', estValue: 75000, updatedAt: 100 }];
+
+  const sameLegacy = emptyVault();
+  sameLegacy.items.banking = [{ id: 'b1', nickname: 'Salary', institution: 'HDFC Bank', balance: 50000, updatedAt: 100 }];
+  sameLegacy.items.commodities = [{ id: 'c1', description: 'Gold Coin', estValue: 75000, updatedAt: 100 }];
+
+  const noDiffRows = diffVaults(local, sameLegacy);
+  assert.ok(noDiffRows.every((r) => r.status === 'same'));
+
+  const withNotes = emptyVault();
+  withNotes.items.banking = [{ id: 'b1', nickname: 'Salary', institution: 'HDFC Bank', balance: 50000, notes: 'Joint account with spouse', updatedAt: 200 }];
+  const rows = diffVaults(local, withNotes);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, 'conflict');
+  assert.ok(rows[0].diffs.some((d) => d.field.key === 'notes' && d.incoming === 'Joint account with spouse'));
+
+  const merged = applyMerge(local, rows);
+  assert.equal(merged.items.banking[0].notes, 'Joint account with spouse');
+  assert.equal(merged.items.banking[0].balance, 50000);
+  assert.equal(merged.items.commodities[0].description, 'Gold Coin');
 });
