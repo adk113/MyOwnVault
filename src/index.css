@@ -448,6 +448,7 @@ nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1
 .liq-pill b { display: inline; font-size: 0.86rem; margin: 0; color: var(--text); }
 .liq-pill small { color: var(--muted); font-weight: 600; }
 .liq-liquid { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.liq-longterm { border-color: hsl(222 90% 66% / 0.4); }
 .liq-fixed { border-color: hsl(12 85% 58% / 0.35); }
 .panel { grid-column: span 6; padding: 22px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; position: relative; }

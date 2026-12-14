@@ -54,15 +54,20 @@ function NetWorthCard({ nw, currency }) {
         </div>
         {nw.assets > 0 && (
           <div className="hero-liquidity">
-            <span className="liq-pill liq-liquid">
+            <span className="liq-pill liq-liquid" title="Banking, Liquid Assets (Cash/FDs/Bonds), Equities & Mutual Funds">
               Liquid Wealth:{' '}
               <b><Sensitive>{formatMoney(nw.assetSplit.totalLiquidWealth, currency)}</Sensitive></b>
               <small>({formatPct((nw.assetSplit.totalLiquidWealth / nw.assets) * 100)})</small>
             </span>
-            <span className="liq-pill liq-fixed">
-              Fixed &amp; Long-Term:{' '}
-              <b><Sensitive>{formatMoney(nw.assetSplit.totalFixedWealth, currency)}</Sensitive></b>
-              <small>({formatPct((nw.assetSplit.totalFixedWealth / nw.assets) * 100)})</small>
+            <span className="liq-pill liq-longterm" title="Retirement / PF, Insurance Cash Value & Precious Metals">
+              Long-Term Money:{' '}
+              <b><Sensitive>{formatMoney(nw.assetSplit.totalLongTermMoney, currency)}</Sensitive></b>
+              <small>({formatPct((nw.assetSplit.totalLongTermMoney / nw.assets) * 100)})</small>
+            </span>
+            <span className="liq-pill liq-fixed" title="Real Estate, Land & Motor Vehicles">
+              Fixed Assets:{' '}
+              <b><Sensitive>{formatMoney(nw.assetSplit.totalFixedAssets, currency)}</Sensitive></b>
+              <small>({formatPct((nw.assetSplit.totalFixedAssets / nw.assets) * 100)})</small>
             </span>
           </div>
         )}

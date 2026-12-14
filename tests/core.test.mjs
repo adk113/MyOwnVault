@@ -264,6 +264,8 @@ test('assets split cleanly into Fixed and Liquid branches and roll up separately
 
   const v = emptyVault();
   v.items.banking = [{ id: 'b1', balance: 50000 }];
+  v.items.retirement = [{ id: 'r1', balance: 250000 }];
+  v.items.commodities = [{ id: 'g1', estValue: 100000 }];
   v.items.assets = [
     { id: 'a1', name: '2BHK Flat', category: 'Real Estate', currentValue: 5000000 },
     { id: 'a2', name: 'HDFC FD', category: 'Fixed Deposits', currentValue: 300000 },
@@ -278,7 +280,9 @@ test('assets split cleanly into Fixed and Liquid branches and roll up separately
   assert.equal(nw.byClass['Fixed Assets'], 5400000);
   assert.equal(nw.byClass['Liquid Assets'], 400000);
   assert.equal(nw.assetSplit.totalLiquidWealth, 450000);
-  assert.equal(nw.assetSplit.totalFixedWealth, 5400000);
+  assert.equal(nw.assetSplit.totalLongTermMoney, 350000);
+  assert.equal(nw.assetSplit.totalFixedAssets, 5400000);
+  assert.equal(nw.assetSplit.totalLiquidWealth + nw.assetSplit.totalLongTermMoney + nw.assetSplit.totalFixedAssets, nw.assets);
 
   const div = diversification(v);
   assert.equal(div.find((d) => d.name === 'Fixed Assets').value, 5400000);

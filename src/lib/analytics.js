@@ -8,7 +8,15 @@ const sum = (list, key) => list.reduce((a, it) => a + toNum(it[key]), 0);
 export function computeNetWorth(vault) {
   const byClass = Object.fromEntries(ASSET_CLASSES.map((c) => [c, 0]));
   const modules = {};
-  const assetSplit = { fixed: 0, liquid: 0, fixedCount: 0, liquidCount: 0, totalLiquidWealth: 0, totalFixedWealth: 0 };
+  const assetSplit = {
+    fixed: 0,
+    liquid: 0,
+    fixedCount: 0,
+    liquidCount: 0,
+    totalLiquidWealth: 0,
+    totalLongTermMoney: 0,
+    totalFixedAssets: 0,
+  };
   let assets = 0;
   let debt = 0;
   for (const m of MODULES) {
@@ -40,7 +48,8 @@ export function computeNetWorth(vault) {
     }
   }
   assetSplit.totalLiquidWealth = byClass.Cash + byClass['Liquid Assets'] + byClass.Stocks + byClass['Mutual Funds'];
-  assetSplit.totalFixedWealth = byClass['Fixed Assets'] + byClass.Retirement + byClass['Precious Metals'] + byClass['Insurance & Protection'];
+  assetSplit.totalLongTermMoney = byClass.Retirement + byClass['Precious Metals'] + byClass['Insurance & Protection'];
+  assetSplit.totalFixedAssets = byClass['Fixed Assets'];
   return { assets, debt, net: assets - debt, byClass, modules, assetSplit };
 }
 
