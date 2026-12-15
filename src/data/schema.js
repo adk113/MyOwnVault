@@ -1,5 +1,7 @@
+import { defaultRatesForBase } from '../lib/format.js';
+
 /**
- * Declarative schema that drives forms, cards, analytics and guides for all 8 modules.
+ * Declarative schema that drives forms, cards, analytics and guides for all modules.
  *
  * Field types
  *   text | tel | textarea | number | money | select | date | month
@@ -61,6 +63,13 @@ const holderGroup = () => [
   { key: 'holderName', label: 'Custom Holder Name', type: 'text', group: 'holder', when: (d) => d.holderId === 'custom' || (!d.holderId && !!d.holderName), hint: 'Optional one-off name if not in Family Holders' },
   { key: 'holderPan', label: 'PAN / Tax ID Override', type: 'idnum', group: 'holder', when: (d) => d.holderId === 'custom' || (!d.holderId && !!d.holderPan), hint: 'Optional override – profile PAN is used automatically when a family member is picked' },
 ];
+
+const currencyField = () => ({
+  key: 'currency',
+  label: 'Currency',
+  type: 'currency',
+  hint: 'Optional – defaults to your Base Display Currency in Settings.',
+});
 
 const portalGroup = (urlLabel, nickHint = 'e.g. "Salary account login"') => [
   { key: 'portalNickname', label: 'Portal Nickname', type: 'text', hint: nickHint, group: 'portal' },
@@ -183,6 +192,7 @@ export const MODULES = [
       { key: 'atmPin', label: 'ATM / Debit Card PIN', type: 'pin', group: 'debitCard' },
       { key: 'debitCardVariant', label: 'Card Network / Variant', type: 'text', group: 'debitCard', hint: 'e.g. Visa Platinum, RuPay Select', suggestions: ['Visa', 'Mastercard', 'RuPay', 'Maestro'] },
       { key: 'balance', label: 'Localized Balance', type: 'money' },
+      currencyField(),
       { key: 'support', label: 'Customer Support Line', type: 'tel', copy: true },
       ...portalGroup('Official Web Portal URL'),
       ...noteGroup(),
@@ -225,6 +235,7 @@ export const MODULES = [
       { key: 'txnPin', label: 'Transaction PIN', type: 'pin' },
       { key: 'creditLimit', label: 'Maximum Credit Limit', type: 'money' },
       { key: 'outstanding', label: 'Real-time Outstanding Balance', type: 'money' },
+      currencyField(),
       { key: 'dueDate', label: 'Payment Maturity Date', type: 'date' },
       ...portalGroup('Official Card Portal URL'),
       ...noteGroup(),
@@ -242,8 +253,8 @@ export const MODULES = [
     headline: { key: 'valuation', label: 'Net Asset Valuation' },
     assetClass: 'Mutual Funds',
     valueKey: 'valuation',
-    badges: ['folio'],
-    assist: ['folio'],
+    badges: ['folio', 'userId', 'password', 'totpSecret'],
+    assist: ['userId', 'password', 'totpSecret', 'folio'],
     guide: {
       intro:
         'One entry per scheme/folio. Net Asset Valuation is calculated for you from Units × NAV – just refresh the NAV whenever you review.',
@@ -267,6 +278,10 @@ export const MODULES = [
       { key: 'avgCost', label: 'Average Cost of Entry (per unit)', type: 'money' },
       { key: 'nav', label: 'Live Net Asset Value (NAV)', type: 'money' },
       { key: 'valuation', label: 'Net Asset Valuation', type: 'computed', hint: 'Auto = Units × NAV' },
+      currencyField(),
+      { key: 'userId', label: 'AMC / Fund Portal User ID', type: 'userid' },
+      { key: 'password', label: 'AMC / Fund Portal Password', type: 'secret' },
+      { key: 'totpSecret', label: 'TOTP 2FA Secret (optional)', type: 'totp' },
       { key: 'nominee', label: 'Registered Beneficiary / Nominee', type: 'text', sensitive: true },
       { key: 'statement', label: 'Statement Attachment (Encrypted Blob)', type: 'file', full: true },
       { key: 'portalNickname', label: 'Portal Nickname', type: 'text', group: 'portal' },
@@ -331,6 +346,7 @@ export const MODULES = [
       { key: 'computedInvested', label: 'Total Invested Value', type: 'computed', virtual: true, when: (d) => equityTrackingMode(d) === 'holding', hint: 'Auto = Volume × Buying Price' },
       { key: 'investedValue', label: 'Total Invested Value', type: 'money', when: (d) => equityTrackingMode(d) === 'portfolio', hint: 'Total capital invested across this demat portfolio' },
       { key: 'valuation', label: 'Current Valuation (total)', type: 'money' },
+      currencyField(),
       ...portalGroup('Broker Smart Link').map((f) => (f.key === 'portalUrl' ? { ...f, label: 'Broker Smart Link' } : f)),
       ...noteGroup(),
     ],
@@ -370,6 +386,7 @@ export const MODULES = [
       { key: 'totpSecret', label: 'TOTP 2FA Secret (optional)', type: 'totp' },
       { key: 'nominee', label: 'Registered Nominee', type: 'text', sensitive: true },
       { key: 'balance', label: 'Current Contributed Balance', type: 'money' },
+      currencyField(),
       { key: 'employerContribution', label: 'Employer Contribution Details', type: 'text', hint: 'if applicable' },
       { key: 'lockIn', label: 'Lock-in Period / Maturity Date', type: 'date' },
       ...portalGroup('Government / Corporate Portal Link'),
@@ -432,6 +449,7 @@ export const MODULES = [
       { key: 'maturityDate', label: 'Maturity / Due Date (optional)', type: 'date' },
       { key: 'maturityValue', label: 'Maturity / Expected Value (optional)', type: 'money' },
       { key: 'currentValue', label: 'Current Valuation / Amount', type: 'money' },
+      currencyField(),
       { key: 'location', label: 'Physical / Storage Location', type: 'text', sensitive: true, full: true, hint: 'Locker, home safe, bank branch, borrower name, etc.' },
       ...noteGroup(),
     ],
@@ -469,6 +487,7 @@ export const MODULES = [
       { key: 'balance', label: 'Unpaid Principal Balance', type: 'money' },
       { key: 'apr', label: 'Annualized Percentage Rate (APR %)', type: 'number', step: '0.01', suffix: '%' },
       { key: 'emi', label: 'Fixed Monthly Installment (EMI)', type: 'money' },
+      currencyField(),
       { key: 'paymentDeadline', label: 'Monthly Payment Deadline', type: 'date' },
       ...portalGroup('Lender Payment Portal Link'),
       ...noteGroup(),
@@ -508,6 +527,7 @@ export const MODULES = [
       { key: 'premium', label: 'Premium Installment Value', type: 'money' },
       { key: 'premiumDue', label: 'Premium Due Date', type: 'date' },
       { key: 'cashSurrenderValue', label: 'Current Cash Surrender Value', type: 'money', hint: 'ULIPs/Endowments only; 0 for Term/Health' },
+      currencyField(),
       { key: 'nominee', label: 'Primary Registered Beneficiary / Nominee', type: 'text', sensitive: true },
       { key: 'support', label: 'Secure Support / Claims Contact Line', type: 'tel', copy: true },
       { key: 'statement', label: 'Digital Policy Attachment (Encrypted Blob)', type: 'file', full: true },
@@ -547,6 +567,7 @@ export const MODULES = [
       { key: 'weightUnit', label: 'Weight Unit', type: 'select', options: ['Grams', 'Ounces'] },
       { key: 'costBasis', label: 'Capital Investment Basis', type: 'money' },
       { key: 'estValue', label: 'Estimated Realizable Value', type: 'money' },
+      currencyField(),
       { key: 'location', label: 'Vault / Physical Coordinates', type: 'text', sensitive: true, full: true },
       ...noteGroup(),
     ],
@@ -620,7 +641,13 @@ export const ASSET_CLASSES = ['Cash', 'Liquid Assets', 'Stocks', 'Mutual Funds',
 export const emptyVault = () => ({
   v: 1,
   items: Object.fromEntries(MODULES.map((m) => [m.id, []])),
-  settings: { currency: 'INR', aprThreshold: 12, holders: DEFAULT_HOLDERS.map((h) => ({ ...h })) },
+  settings: {
+    currency: 'INR',
+    aprThreshold: 12,
+    holders: DEFAULT_HOLDERS.map((h) => ({ ...h })),
+    exchangeRates: defaultRatesForBase('INR'),
+    folderProfiles: {},
+  },
   updatedAt: Date.now(),
 });
 

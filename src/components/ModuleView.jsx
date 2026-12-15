@@ -4,13 +4,14 @@ import { ArrowUpDown, Check, Plus, Search, Upload } from 'lucide-react';
 import ItemCard from './ItemCard.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import AssistDrawer from './AssistDrawer.jsx';
+import FolderLoginSheet from './FolderLoginSheet.jsx';
 import HolderFilterBar from './HolderFilterBar.jsx';
 import { FolderGrid, HoldingsTable, PortfolioSummaryBar, PortfolioToolbar } from './HoldingsView.jsx';
 import Sensitive from './Sensitive.jsx';
 import { Modal } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { itemInvestedValue, resolveHolder } from '../data/schema.js';
-import { formatMoney, safeUrl, toNum } from '../lib/format.js';
+import { convertAmount, formatMoney, safeUrl } from '../lib/format.js';
 import { computePortfolioSummary, groupHoldingsIntoFolders } from '../lib/folders.js';
 import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../lib/reorder.js';
 import { useVault } from '../state/VaultContext.jsx';
@@ -20,10 +21,11 @@ const ImportDialog = lazy(() => import('./ImportDialog.jsx'));
 const EMPTY = [];
 
 export default function ModuleView({ module, focusItemId, onClearFocus }) {
-  const { vault, deleteItem, reorderItems, bulkUpsertItems } = useVault();
+  const { vault, deleteItem, reorderItems, bulkUpsertItems, updateSettings } = useVault();
   const { toast, holderFilter } = useUI();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null); // {item|null}
+  const [editingFolderLogin, setEditingFolderLogin] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [assist, setAssist] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -39,6 +41,9 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
 
   const items = vault.items[module.id] ?? EMPTY;
   const isPortfolioModule = module.id === 'equities' || module.id === 'mutual';
+  const baseCurrency = vault.settings?.currency || 'INR';
+  const rates = vault.settings?.exchangeRates;
+  const folderProfiles = vault.settings?.folderProfiles;
   const holders = vault.settings?.holders;
   const activeHolder = holderFilter === 'all' || (holders || []).some((h) => h.id === holderFilter) ? holderFilter : 'all';
   const holderScopedItems = useMemo(
@@ -54,18 +59,18 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
       const bid = module.branchOf(it);
       if (stats[bid]) {
         stats[bid].count += 1;
-        stats[bid].total += toNum(it[module.valueKey]);
+        stats[bid].total += convertAmount(it[module.valueKey], it.currency, baseCurrency, rates);
       }
     }
     return stats;
-  }, [hasBranches, holderScopedItems, module]);
+  }, [hasBranches, holderScopedItems, module, baseCurrency, rates]);
 
   const branchItems = useMemo(
     () => (hasBranches && branch !== 'all' ? holderScopedItems.filter((it) => module.branchOf(it) === branch) : holderScopedItems),
     [hasBranches, branch, holderScopedItems, module],
   );
-  const total = branchItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
-  const allTotal = holderScopedItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
+  const total = branchItems.reduce((a, it) => a + convertAmount(it[module.valueKey], it.currency, baseCurrency, rates), 0);
+  const allTotal = holderScopedItems.reduce((a, it) => a + convertAmount(it[module.valueKey], it.currency, baseCurrency, rates), 0);
   const totalInvested = useMemo(() => {
     if (module.id !== 'mutual' && module.id !== 'equities') return null;
     let sumInv = 0;
@@ -73,12 +78,12 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
     for (const it of branchItems) {
       const inv = itemInvestedValue(module.id, it);
       if (inv !== null) {
-        sumInv += inv;
+        sumInv += convertAmount(inv, it.currency, baseCurrency, rates);
         countInv++;
       }
     }
     return countInv > 0 ? Math.round(sumInv * 100) / 100 : null;
-  }, [module.id, branchItems]);
+  }, [module.id, branchItems, baseCurrency, rates]);
   const totalPnl = totalInvested !== null ? total - totalInvested : null;
   const totalPnlPct = totalPnl !== null && totalInvested > 0 ? (totalPnl / totalInvested) * 100 : null;
   const isSubsetView = activeHolder !== 'all' || (hasBranches && branch !== 'all');
@@ -115,12 +120,12 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
   }, [branchItems, query, module, holders]);
 
   const folders = useMemo(
-    () => (isPortfolioModule ? groupHoldingsIntoFolders(module.id, filtered, holders) : EMPTY),
-    [isPortfolioModule, module.id, filtered, holders],
+    () => (isPortfolioModule ? groupHoldingsIntoFolders(module.id, filtered, holders, baseCurrency, rates, folderProfiles) : EMPTY),
+    [isPortfolioModule, module.id, filtered, holders, baseCurrency, rates, folderProfiles],
   );
   const portfolioSummary = useMemo(
-    () => (isPortfolioModule ? computePortfolioSummary(module.id, branchItems) : null),
-    [isPortfolioModule, module.id, branchItems],
+    () => (isPortfolioModule ? computePortfolioSummary(module.id, branchItems, baseCurrency, rates) : null),
+    [isPortfolioModule, module.id, branchItems, baseCurrency, rates],
   );
   const effectiveViewMode = isPortfolioModule
     ? (userViewMode ?? (focusItemId ? 'table' : branchItems.length >= 4 ? 'folders' : 'tiles'))
@@ -239,6 +244,27 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
     if (!url) return toast('This entry has no valid portal link', 'danger');
     window.open(url, '_blank', 'noopener,noreferrer');
     setAssist(item);
+  };
+
+  const launchFolder = (folder) => {
+    const prof = folder.profile;
+    const url = safeUrl(prof?.portalUrl || folder.portalItem?.portalUrl);
+    if (!url) return toast('Add a portal URL in Folder Login first', 'danger');
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setAssist({
+      ...(folder.portalItem || {}),
+      ...(prof || {}),
+      [module.titleKey]: folder.label,
+      portalNickname: prof?.portalNickname || folder.portalItem?.portalNickname || folder.label,
+      portalUrl: url,
+    });
+  };
+
+  const saveFolderLogin = (profileKey, data) => {
+    const next = { ...(vault.settings?.folderProfiles || {}) };
+    if (data) next[profileKey] = data;
+    else delete next[profileKey];
+    updateSettings({ folderProfiles: next });
   };
 
   return (
@@ -369,8 +395,11 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
             onBackToFolders={() => setOpenFolderKey(null)}
             onAddToFolder={() => setEditing({ item: null })}
             onImportToFolder={() => setImportOpen(true)}
+            onEditFolderLogin={(f) => setEditingFolderLogin(f)}
+            onLaunchFolder={launchFolder}
             module={module}
-            currency={vault.settings.currency}
+            currency={baseCurrency}
+            rates={rates}
           />
         </>
       )}
@@ -405,9 +434,10 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
           <FolderGrid
             folders={folders}
             module={module}
-            currency={vault.settings.currency}
+            currency={baseCurrency}
             onOpenFolder={(k) => setOpenFolderKey(k)}
-            onLaunch={launch}
+            onEditFolderLogin={(f) => setEditingFolderLogin(f)}
+            onLaunchFolder={launchFolder}
           />
         )
       ) : isPortfolioModule && ((effectiveViewMode === 'table') || (activeFolder && folderLayout !== 'tiles')) ? (
@@ -417,7 +447,8 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
           <HoldingsTable
             module={module}
             items={displayItems}
-            currency={vault.settings.currency}
+            currency={baseCurrency}
+            rates={rates}
             holders={holders}
             sortBy={sortBy}
             showFolderCol={!activeFolder}
@@ -472,6 +503,17 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
         />
       )}
       <AssistDrawer module={module} item={assist} onClose={() => setAssist(null)} />
+
+      {editingFolderLogin && (
+        <FolderLoginSheet
+          key={editingFolderLogin.profileKey}
+          folder={editingFolderLogin}
+          module={module}
+          onSave={(data) => saveFolderLogin(editingFolderLogin.profileKey, data)}
+          onRemove={() => saveFolderLogin(editingFolderLogin.profileKey, null)}
+          onClose={() => setEditingFolderLogin(null)}
+        />
+      )}
 
       {importOpen && (
         <Suspense fallback={null}>

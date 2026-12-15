@@ -5,7 +5,7 @@ import Sensitive from './Sensitive.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { isBadgeType, itemInvestedValue, resolveHolder } from '../data/schema.js';
-import { formatMoney, hostOf, safeUrl, toNum } from '../lib/format.js';
+import { convertAmount, formatMoney, hostOf, itemCurrencyOf, safeUrl, toNum } from '../lib/format.js';
 import { daysUntil, prettyDate, displayDate } from '../lib/dates.js';
 import { useVault } from '../state/VaultContext.jsx';
 
@@ -65,7 +65,10 @@ export default function ItemCard({
   onLaunch,
 }) {
   const { vault } = useVault();
-  const currency = vault.settings.currency;
+  const baseCurrency = vault.settings.currency || 'INR';
+  const rates = vault.settings.exchangeRates;
+  const currency = itemCurrencyOf(item, baseCurrency);
+  const isForeign = currency !== baseCurrency;
   const [open, setOpen] = useState(false);
   const title = item[module.titleKey] || 'Untitled';
   const subtitle = item[module.subtitleKey];
@@ -158,10 +161,18 @@ export default function ItemCard({
 
       {module.headline && (
         <div className="card-metric">
-          <span className="metric-label">{module.headline.label}</span>
+          <span className="metric-label">
+            {module.headline.label}
+            {isForeign && <span className="fx-tag">{currency}</span>}
+          </span>
           <span className={`metric-value ${module.headline.debt ? 'is-debt' : ''}`}>
             <Sensitive mask="••••••">{formatMoney(headVal ?? 0, currency, { decimals: Number(headVal) % 1 ? 2 : 0 })}</Sensitive>
           </span>
+          {isForeign && toNum(headVal) !== 0 && (
+            <span className="fx-equiv">
+              ≈ <Sensitive mask="••••••">{formatMoney(convertAmount(headVal, currency, baseCurrency, rates), baseCurrency)}</Sensitive>
+            </span>
+          )}
           {invested !== null && (
             <div className="card-pnl">
               <span className="pnl-invested">

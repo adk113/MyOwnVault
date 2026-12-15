@@ -16,6 +16,7 @@ import { dbClear, dbDel, dbGet, dbSet } from '../storage/db.js';
 import { MODULES, emptyVault, newId } from '../data/schema.js';
 import { buildDecoyVault } from '../data/decoy.js';
 import { applyMerge, buildBackupFile, diffVaults, readBackupFile } from '../lib/backup.js';
+import { effectiveRates } from '../lib/format.js';
 import { reorderByIds } from '../lib/reorder.js';
 
 const VaultCtx = createContext(null);
@@ -45,6 +46,7 @@ async function persistVault(profile, key, data, forceSnapshot = false) {
 
 const hydrate = (v) => {
   const base = emptyVault();
+  const currency = v.settings?.currency || base.settings.currency;
   const savedHolders = Array.isArray(v.settings?.holders) && v.settings.holders.length > 0 ? v.settings.holders : base.settings.holders;
   return {
     ...base,
@@ -53,7 +55,14 @@ const hydrate = (v) => {
       ...(v.items || {}),
       ...Object.fromEntries(MODULES.map((m) => [m.id, v.items?.[m.id] || []])),
     },
-    settings: { ...base.settings, ...(v.settings || {}), holders: savedHolders },
+    settings: {
+      ...base.settings,
+      ...(v.settings || {}),
+      currency,
+      holders: savedHolders,
+      exchangeRates: effectiveRates(currency, v.settings?.exchangeRates),
+      folderProfiles: v.settings?.folderProfiles && typeof v.settings.folderProfiles === 'object' ? v.settings.folderProfiles : {},
+    },
   };
 };
 

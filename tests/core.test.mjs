@@ -8,10 +8,10 @@ import { applyMerge, diffVaults } from '../src/lib/backup.js';
 import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode, itemInvestedValue, mutualInvestedValue, resolveHolder } from '../src/data/schema.js';
 import { searchVault } from '../src/lib/search.js';
 import { buildEmergencyReport, renderEmergencyReportHtml } from '../src/lib/emergencyReport.js';
-import { computePortfolioSummary, groupHoldingsIntoFolders, sortHoldings } from '../src/lib/folders.js';
+import { computePortfolioSummary, folderProfileKey, groupHoldingsIntoFolders, sortHoldings } from '../src/lib/folders.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
-import { safeUrl } from '../src/lib/format.js';
+import { convertAmount, rebaseExchangeRates, safeUrl } from '../src/lib/format.js';
 import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../src/lib/reorder.js';
 import { parseCsv, parseXlsx } from '../src/lib/spreadsheet.js';
 import {
@@ -698,4 +698,59 @@ test('Equities & Mutual Funds group into folders with per-folder and overall Net
   assert.equal(plan[0].patch.institution, 'Zerodha');
   assert.equal(plan[0].patch.holderId, 'spouse');
   assert.equal(plan[0].patch.valuation, 17000);
+});
+
+test('Multi-currency conversion rates, folder-level logins, and per-fund Mutual Fund logins', () => {
+  const rates = { INR: 1, USD: 85, EUR: 92, GBP: 108 };
+  assert.equal(convertAmount(1000, 'USD', 'INR', rates), 85000);
+  assert.equal(convertAmount(50000, undefined, 'INR', rates), 50000); // legacy entry without currency stays in base
+
+  // Switching base currency INR -> USD rebases cleanly
+  const rebased = rebaseExchangeRates('INR', 'USD', rates);
+  assert.equal(rebased.USD, 1);
+  assert.equal(Math.round(rebased.INR * 10000) / 10000, 0.0118);
+
+  // Mixed-currency Net Worth & Folder summary convert accurately into Base Currency (INR)
+  const v = emptyVault();
+  v.settings.currency = 'INR';
+  v.settings.exchangeRates = rates;
+  v.items.banking = [
+    { id: 'b1', nickname: 'India Savings', balance: 100000 },
+    { id: 'b2', nickname: 'US Checking', currency: 'USD', balance: 1000 }, // ₹85,000
+  ];
+  v.items.equities = [
+    { id: 'e1', ticker: 'AAPL', institution: 'Charles Schwab', currency: 'USD', quantity: 10, avgCost: 150, valuation: 2000 }, // Inv ₹1,27,500, Val ₹1,70,000
+  ];
+  const nw = computeNetWorth(v);
+  assert.equal(nw.modules.banking.total, 185000);
+  assert.equal(nw.modules.equities.total, 170000);
+  assert.equal(nw.assets, 355000);
+
+  // Folder-level login profile attaches cleanly to matching folder without mutating items
+  const eqSummary = computePortfolioSummary('equities', v.items.equities, 'INR', rates);
+  assert.equal(eqSummary.totalInvested, 127500);
+  assert.equal(eqSummary.totalValue, 170000);
+  assert.equal(eqSummary.pnl, 42500);
+
+  const pKey = folderProfileKey('equities', 'self::charles schwab');
+  const profiles = { [pKey]: { userId: 'schwab_user', password: 'BrokerPassword!', portalUrl: 'https://www.schwab.com/' } };
+  const folders = groupHoldingsIntoFolders('equities', v.items.equities, v.settings.holders, 'INR', rates, profiles);
+  assert.equal(folders[0].profile.userId, 'schwab_user');
+  assert.equal(folders[0].totalValue, 170000);
+
+  // Mutual Funds supports per-fund login credentials as well
+  const mfMod = MODULES.find((m) => m.id === 'mutual');
+  assert.ok(mfMod.fields.some((f) => f.key === 'userId' && f.type === 'userid'));
+  assert.ok(mfMod.fields.some((f) => f.key === 'password' && f.type === 'secret'));
+  assert.ok(mfMod.fields.some((f) => f.key === 'totpSecret' && f.type === 'totp'));
+  assert.ok(mfMod.badges.includes('userId'));
+  assert.ok(mfMod.badges.includes('password'));
+
+  // CSV import maps Currency column
+  const eqMod = MODULES.find((m) => m.id === 'equities');
+  const csv = 'Symbol,Broker,Qty,Avg Price,Current Value,Currency\nMSFT,Charles Schwab,5,300,2000,usd';
+  const rows = parseCsv(csv);
+  const map = autoMapColumns(rows[0], eqMod);
+  const plan = buildImportPlan(rows, 0, map, eqMod, []);
+  assert.equal(plan[0].patch.currency, 'USD');
 });

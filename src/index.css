@@ -505,6 +505,23 @@ nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; flex: 1
 .htable-val b { font-family: 'Outfit Variable', sans-serif; font-size: 0.95rem; }
 .htable-acts { display: inline-flex; align-items: center; gap: 2px; }
 .htable-acts .icon-btn { width: 28px; height: 28px; }
+
+/* ── Multi-currency rates & folder credentials ─────────────── */
+.fx-tag { display: inline-flex; align-items: center; padding: 1px 6px; margin-left: 6px; border-radius: 99px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; background: color-mix(in srgb, var(--accent-2) 18%, transparent); color: var(--accent-2); vertical-align: middle; }
+.fx-equiv { font-size: 0.78rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.rates-block { margin-top: 8px; padding: 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+.rates-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rates-head > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 220px; }
+.rates-head b { font-size: 0.88rem; }
+.rates-head small { color: var(--muted); font-size: 0.78rem; }
+.rates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+.rate-row { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--text-2); }
+.rate-from { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; color: var(--muted); }
+.rate-row .input { padding: 8px 10px 8px 38px; font-size: 0.86rem; }
+.folder-creds { margin-top: 10px; }
+.folder-login-bar { padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.folder-login-bar .folder-creds { margin-top: 0; }
+.folder-notes-line { font-size: 0.8rem; color: var(--text-2); white-space: pre-wrap; }
 .autolock { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; padding: 6px 11px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); }
 .autolock.is-soon { color: var(--danger); border-color: var(--danger); animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.55; } }

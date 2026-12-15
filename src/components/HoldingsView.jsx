@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ExternalLink,
   FolderOpen,
+  KeyRound,
   LayoutGrid,
   List,
   Pencil,
@@ -16,8 +17,9 @@ import {
   User,
 } from 'lucide-react';
 import Sensitive from './Sensitive.jsx';
+import SecretBadge from './SecretBadge.jsx';
 import { itemInvestedValue, resolveHolder } from '../data/schema.js';
-import { formatMoney, safeUrl, toNum } from '../lib/format.js';
+import { convertAmount, formatMoney, itemCurrencyOf, safeUrl, toNum } from '../lib/format.js';
 import { computePortfolioSummary, sortHoldings } from '../lib/folders.js';
 
 export function PortfolioSummaryBar({ label, summary, folderCount, module, currency }) {
@@ -66,9 +68,9 @@ export function PortfolioSummaryBar({ label, summary, folderCount, module, curre
   );
 }
 
-export function HoldingsTable({ module, items, currency, holders, sortBy, onEdit, onDelete, onLaunch, showFolderCol = false }) {
+export function HoldingsTable({ module, items, currency, rates, holders, sortBy, onEdit, onDelete, onLaunch, showFolderCol = false }) {
   const [expandedId, setExpandedId] = useState(null);
-  const sorted = sortHoldings(module.id, items, sortBy);
+  const sorted = sortHoldings(module.id, items, sortBy, currency, rates);
   const isEq = module.id === 'equities';
 
   return (
@@ -93,6 +95,8 @@ export function HoldingsTable({ module, items, currency, holders, sortBy, onEdit
               ? [it.institution, it.depository].filter(Boolean).join(' · ')
               : [it.institution, it.category, it.folio ? `Folio ${it.folio}` : ''].filter(Boolean).join(' · ');
             const holder = resolveHolder(it, holders);
+            const rowCur = itemCurrencyOf(it, currency);
+            const isForeign = rowCur !== currency;
             const qty = isEq ? it.quantity : it.units;
             const invested = itemInvestedValue(module.id, it);
             const curVal = toNum(it.valuation);
@@ -111,6 +115,7 @@ export function HoldingsTable({ module, items, currency, holders, sortBy, onEdit
                 <td className="htable-main">
                   <div className="htable-title">
                     <b>{title}</b>
+                    {isForeign && <span className="fx-tag">{rowCur}</span>}
                     {!holder.inferred && (
                       <span className="flag flag-holder" style={{ '--h-hue': holder.hue }}>
                         <User size={10} /> {holder.name}
@@ -130,14 +135,14 @@ export function HoldingsTable({ module, items, currency, holders, sortBy, onEdit
                 <td className="num">
                   {isEq ? (
                     it.avgCost ? (
-                      <Sensitive mask="••••">{formatMoney(it.avgCost, currency, { decimals: Number(it.avgCost) % 1 ? 2 : 0 })}</Sensitive>
+                      <Sensitive mask="••••">{formatMoney(it.avgCost, rowCur, { decimals: Number(it.avgCost) % 1 ? 2 : 0 })}</Sensitive>
                     ) : (
                       '—'
                     )
                   ) : it.avgCost || it.nav ? (
                     <span className="htable-dual">
-                      <Sensitive mask="••••">{it.avgCost ? formatMoney(it.avgCost, currency, { decimals: 2 }) : '—'}</Sensitive>
-                      <small>NAV <Sensitive mask="••••">{it.nav ? formatMoney(it.nav, currency, { decimals: 2 }) : '—'}</Sensitive></small>
+                      <Sensitive mask="••••">{it.avgCost ? formatMoney(it.avgCost, rowCur, { decimals: 2 }) : '—'}</Sensitive>
+                      <small>NAV <Sensitive mask="••••">{it.nav ? formatMoney(it.nav, rowCur, { decimals: 2 }) : '—'}</Sensitive></small>
                     </span>
                   ) : (
                     '—'
@@ -145,20 +150,25 @@ export function HoldingsTable({ module, items, currency, holders, sortBy, onEdit
                 </td>
                 <td className="num">
                   {invested !== null ? (
-                    <Sensitive mask="•••••">{formatMoney(invested, currency, { decimals: invested % 1 ? 2 : 0 })}</Sensitive>
+                    <Sensitive mask="•••••">{formatMoney(invested, rowCur, { decimals: invested % 1 ? 2 : 0 })}</Sensitive>
                   ) : (
                     <span className="muted">—</span>
                   )}
                 </td>
                 <td className="num htable-val">
-                  <b><Sensitive mask="•••••">{formatMoney(curVal, currency, { decimals: curVal % 1 ? 2 : 0 })}</Sensitive></b>
+                  <span className="htable-dual">
+                    <b><Sensitive mask="•••••">{formatMoney(curVal, rowCur, { decimals: curVal % 1 ? 2 : 0 })}</Sensitive></b>
+                    {isForeign && curVal !== 0 && (
+                      <small>≈ <Sensitive mask="••••">{formatMoney(convertAmount(curVal, rowCur, currency, rates), currency)}</Sensitive></small>
+                    )}
+                  </span>
                 </td>
                 <td className="num">
                   {pnl !== null ? (
                     <span className={`pnl-pill ${pnl >= 0 ? 'is-gain' : 'is-loss'}`}>
                       <Sensitive mask="••••">
                         {pnl >= 0 ? '+' : '−'}
-                        {formatMoney(Math.abs(pnl), currency, { decimals: Math.abs(pnl) % 1 ? 2 : 0 })}
+                        {formatMoney(Math.abs(pnl), rowCur, { decimals: Math.abs(pnl) % 1 ? 2 : 0 })}
                         {pnlPct !== null ? ` (${pnl >= 0 ? '+' : '−'}${Math.abs(pnlPct).toFixed(1)}%)` : ''}
                       </Sensitive>
                     </span>
@@ -190,12 +200,25 @@ export function HoldingsTable({ module, items, currency, holders, sortBy, onEdit
   );
 }
 
-export function FolderGrid({ folders, module, currency, onOpenFolder, onLaunch }) {
+function FolderCredentialsPills({ profile }) {
+  if (!profile || (!profile.userId && !profile.password && !profile.totpSecret)) return null;
+  return (
+    <div className="pill-row folder-creds" onClick={(e) => e.stopPropagation()}>
+      {profile.userId && <SecretBadge label="User ID" value={profile.userId} kind="userid" size="sm" />}
+      {profile.password && <SecretBadge label="Password" value={profile.password} kind="secret" size="sm" />}
+      {profile.totpSecret && <SecretBadge label="TOTP 2FA" value={profile.totpSecret} kind="totp" size="sm" />}
+    </div>
+  );
+}
+
+export function FolderGrid({ folders, module, currency, onOpenFolder, onEditFolderLogin, onLaunchFolder }) {
   return (
     <div className="folder-grid">
       {folders.map((f, i) => {
         const isGain = (f.pnl ?? 0) >= 0;
-        const url = f.portalItem ? safeUrl(f.portalItem.portalUrl) : null;
+        const prof = f.profile;
+        const hasLogin = !!(prof && (prof.userId || prof.password || prof.totpSecret || prof.portalUrl));
+        const launchUrl = safeUrl(prof?.portalUrl || f.portalItem?.portalUrl);
         return (
           <motion.article
             key={f.key}
@@ -257,12 +280,22 @@ export function FolderGrid({ folders, module, currency, onOpenFolder, onLaunch }
               )}
             </div>
 
+            <FolderCredentialsPills profile={prof} />
+
             <footer className="card-actions" onClick={(e) => e.stopPropagation()}>
               <button type="button" className="btn btn-soft btn-sm" onClick={() => onOpenFolder(f.key)}>
-                Open folder <ChevronRight size={14} />
+                Open <ChevronRight size={14} />
               </button>
-              {url && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onLaunch(f.portalItem)} title="Open broker portal with copy drawer">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onEditFolderLogin(f)}
+                title={hasLogin ? 'Edit folder broker/AMC login' : 'Add folder-level User ID & Password'}
+              >
+                <KeyRound size={13} /> {hasLogin ? 'Login' : 'Add Login'}
+              </button>
+              {launchUrl && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onLaunchFolder(f)} title="Open portal with Vault-Assist copy drawer">
                   <Rocket size={13} /> Portal <ExternalLink size={11} />
                 </button>
               )}
@@ -283,11 +316,17 @@ export function PortfolioToolbar({
   onBackToFolders,
   onAddToFolder,
   onImportToFolder,
+  onEditFolderLogin,
+  onLaunchFolder,
   module,
   currency,
+  rates,
 }) {
   if (activeFolder) {
-    const summary = computePortfolioSummary(module.id, activeFolder.items);
+    const summary = computePortfolioSummary(module.id, activeFolder.items, currency, rates);
+    const prof = activeFolder.profile;
+    const hasLogin = !!(prof && (prof.userId || prof.password || prof.totpSecret || prof.portalUrl));
+    const launchUrl = safeUrl(prof?.portalUrl || activeFolder.portalItem?.portalUrl);
     return (
       <div className="folder-open-head">
         <div className="folder-crumb-row">
@@ -304,6 +343,14 @@ export function PortfolioToolbar({
             )}
           </div>
           <div className="folder-crumb-actions">
+            <button type="button" className="btn btn-soft btn-sm" onClick={() => onEditFolderLogin(activeFolder)} id="edit-folder-login">
+              <KeyRound size={14} /> {hasLogin ? 'Edit Login' : 'Folder Login'}
+            </button>
+            {launchUrl && (
+              <button type="button" className="btn btn-soft btn-sm" onClick={() => onLaunchFolder(activeFolder)}>
+                <Rocket size={14} /> Portal <ExternalLink size={12} />
+              </button>
+            )}
             <button type="button" className="btn btn-soft btn-sm" onClick={onImportToFolder}>
               <Upload size={14} /> Import here
             </button>
@@ -312,6 +359,12 @@ export function PortfolioToolbar({
             </button>
           </div>
         </div>
+        {prof && (prof.userId || prof.password || prof.totpSecret || prof.notes) && (
+          <div className="folder-login-bar">
+            <FolderCredentialsPills profile={prof} />
+            {prof.notes && <p className="folder-notes-line">{prof.notes}</p>}
+          </div>
+        )}
         <PortfolioSummaryBar label={activeFolder.label} summary={summary} module={module} currency={currency} />
         <div className="pf-controls">
           <div className="seg" role="tablist" aria-label="Folder display layout">

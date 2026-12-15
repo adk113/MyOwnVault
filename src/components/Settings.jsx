@@ -9,7 +9,7 @@ import MergeDialog from './MergeDialog.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { DEFAULT_HOLDERS, HOLDER_HUES, newId } from '../data/schema.js';
 import { getBackupHealth } from '../lib/analytics.js';
-import { CURRENCIES } from '../lib/format.js';
+import { CURRENCIES, currencyInfo, defaultRatesForBase, effectiveRates, rebaseExchangeRates } from '../lib/format.js';
 
 const EmergencyReportDialog = lazy(() => import('./EmergencyReportDialog.jsx'));
 import { downloadText } from '../lib/backup.js';
@@ -117,6 +117,26 @@ export default function Settings() {
     toast('Family member removed · existing entries remain intact');
   };
 
+  const baseCurrency = vault.settings.currency || 'INR';
+  const rates = effectiveRates(baseCurrency, vault.settings.exchangeRates);
+
+  const changeBaseCurrency = (nextBase) => {
+    const nextRates = rebaseExchangeRates(baseCurrency, nextBase, vault.settings.exchangeRates);
+    v.updateSettings({ currency: nextBase, exchangeRates: nextRates });
+    toast(`Base currency set to ${nextBase}`);
+  };
+
+  const updateRate = (code, rawVal) => {
+    const num = Number(rawVal);
+    if (!Number.isFinite(num) || num <= 0) return;
+    v.updateSettings({ exchangeRates: { ...rates, [code]: num } });
+  };
+
+  const resetRates = () => {
+    v.updateSettings({ exchangeRates: defaultRatesForBase(baseCurrency) });
+    toast('Default exchange rates restored');
+  };
+
   const loadSnaps = useCallback(async () => setSnaps(await v.listSnapshots()), [v]);
   useEffect(() => {
     if (isDecoy) return undefined;
@@ -146,11 +166,42 @@ export default function Settings() {
           <ThemeSlider />
           <span className="muted small">{theme === 'dark' ? 'Cyber-Dark' : 'Light'}</span>
         </Row>
-        <Row title="Display currency" desc="Used to format every amount in the vault.">
-          <select className="input select" value={vault.settings.currency} onChange={(e) => v.updateSettings({ currency: e.target.value })} id="currency-select">
+        <Row title="Base display currency" desc="All multi-currency entries are converted into this currency for Net Worth and portfolio totals.">
+          <select className="input select" value={baseCurrency} onChange={(e) => changeBaseCurrency(e.target.value)} id="currency-select">
             {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
           </select>
         </Row>
+        <div className="rates-block">
+          <div className="rates-head">
+            <div>
+              <b>Multi-Currency Conversion Rates (Offline)</b>
+              <small>Enter how many {baseCurrency} equal 1 unit of each foreign currency. Stored encrypted locally — edit anytime.</small>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={resetRates} id="reset-fx-rates">
+              <RotateCcw size={13} /> Reset defaults
+            </button>
+          </div>
+          <div className="rates-grid">
+            {CURRENCIES.filter((c) => c.code !== baseCurrency).map((c) => (
+              <label key={c.code} className="rate-row">
+                <span className="rate-from">1 {c.code} =</span>
+                <div className="input-wrap">
+                  <span className="input-prefix">{currencyInfo(baseCurrency).symbol}</span>
+                  <input
+                    className="input has-prefix"
+                    type="number"
+                    min="0.0001"
+                    step="any"
+                    inputMode="decimal"
+                    aria-label={`Conversion rate from ${c.code} to ${baseCurrency}`}
+                    value={rates[c.code] ?? ''}
+                    onChange={(e) => updateRate(c.code, e.target.value)}
+                  />
+                </div>
+              </label>
+            ))}
+          </div>
+        </div>
         <Row title="High-interest APR threshold" desc="Liabilities above this APR are flagged for priority repayment.">
           <div className="input-wrap narrow">
             <input className="input" type="number" min="0" step="0.5" value={vault.settings.aprThreshold} onChange={(e) => v.updateSettings({ aprThreshold: e.target.value === '' ? '' : Number(e.target.value) })} id="apr-threshold" />

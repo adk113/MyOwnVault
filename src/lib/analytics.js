@@ -1,8 +1,9 @@
 import { ASSET_CLASSES, MODULES, assetGroupOf, resolveHolder } from '../data/schema.js';
-import { toNum } from './format.js';
+import { convertAmount, toNum } from './format.js';
 import { daysUntil } from './dates.js';
 
-const sum = (list, key) => list.reduce((a, it) => a + toNum(it[key]), 0);
+const sumConverted = (list, key, baseCurrency, rates) =>
+  list.reduce((a, it) => a + convertAmount(it[key], it.currency, baseCurrency, rates), 0);
 
 /** Return a filtered view of `vault` for a single family holder (or full vault when 'all'). */
 export function filterVaultByHolder(vault, holderId) {
@@ -18,6 +19,8 @@ export function filterVaultByHolder(vault, holderId) {
 
 /** Global Net Worth Engine: (all assets incl. pension/PF) − (all debts). */
 export function computeNetWorth(vault) {
+  const baseCurrency = vault?.settings?.currency || 'INR';
+  const rates = vault?.settings?.exchangeRates;
   const byClass = Object.fromEntries(ASSET_CLASSES.map((c) => [c, 0]));
   const modules = {};
   const assetSplit = {
@@ -37,13 +40,13 @@ export function computeNetWorth(vault) {
       modules[m.id] = { count: list.length, total: 0 };
       continue;
     }
-    const total = sum(list, m.valueKey);
+    const total = sumConverted(list, m.valueKey, baseCurrency, rates);
     modules[m.id] = { count: list.length, total };
     if (m.isLiability) debt += total;
     else if (m.id === 'assets') {
       assets += total;
       for (const it of list) {
-        const val = toNum(it[m.valueKey]);
+        const val = convertAmount(it[m.valueKey], it.currency, baseCurrency, rates);
         if (assetGroupOf(it) === 'liquid') {
           byClass['Liquid Assets'] += val;
           assetSplit.liquid += val;
@@ -78,6 +81,8 @@ const WINDOW_DAYS = 7;
 
 /** Client-side Insights & Alerts. Nothing leaves the device. */
 export function generateInsights(vault, now = new Date()) {
+  const baseCurrency = vault?.settings?.currency || 'INR';
+  const rates = vault?.settings?.exchangeRates;
   const aprLimit = toNum(vault.settings?.aprThreshold ?? 12);
   const out = [];
 
@@ -85,6 +90,7 @@ export function generateInsights(vault, now = new Date()) {
     for (const it of vault.items[moduleId] || []) {
       const d = daysUntil(it[key], now, recurring);
       if (d != null && d >= 0 && d <= WINDOW_DAYS) {
+        const rawAmt = moduleId === 'credit' ? it.outstanding : moduleId === 'liabilities' ? it.emi : moduleId === 'assets' ? it.maturityValue : it.balance;
         out.push({
           kind: 'due',
           severity: d <= 2 ? 'danger' : 'warn',
@@ -94,7 +100,7 @@ export function generateInsights(vault, now = new Date()) {
           title: it[MODULES.find((m) => m.id === moduleId).titleKey] || 'Untitled',
           label,
           amountKey: moduleId === 'credit' ? 'outstanding' : moduleId === 'liabilities' ? 'emi' : moduleId === 'assets' ? 'maturityValue' : 'balance',
-          amount: moduleId === 'credit' ? it.outstanding : moduleId === 'liabilities' ? it.emi : moduleId === 'assets' ? it.maturityValue : it.balance,
+          amount: convertAmount(rawAmt, it.currency, baseCurrency, rates),
         });
       }
     }
@@ -115,7 +121,7 @@ export function generateInsights(vault, now = new Date()) {
         id: it.id,
         title: it.title || 'Untitled',
         apr,
-        amount: it.balance,
+        amount: convertAmount(it.balance, it.currency, baseCurrency, rates),
       });
     }
   }

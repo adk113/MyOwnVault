@@ -1,7 +1,7 @@
 import { DEFAULT_HOLDERS, FIXED_ASSET_CATEGORIES, LIQUID_ASSET_CATEGORIES, SECRET_TYPES, assetGroupOf, newId, resolveHolder } from '../data/schema.js';
 import { matchInstitution } from '../data/institutions.js';
 import { parseDateInput } from './dates.js';
-import { safeUrl } from './format.js';
+import { CURRENCY_CODES, safeUrl } from './format.js';
 import { buildCsv } from './spreadsheet.js';
 
 const normKey = (s) =>
@@ -136,6 +136,7 @@ const FIELD_SYNONYMS = {
   estValue: ['estimated value', 'realizable value', 'current value', 'market value', 'estimated realizable value'],
   portalNickname: ['portal nickname', 'portal name'],
   portalUrl: ['portal url', 'url', 'website', 'link', 'login url', 'amc portal link'],
+  currency: ['currency', 'ccy', 'curr', 'fx'],
   portfolioGroup: ['folder', 'folder name', 'sub folder', 'subfolder', 'demat', 'demat account', 'demat account folder name', 'account folder name', 'portfolio group', 'broker account'],
   holderName: ['holder', 'holder name', 'holding person', 'investor', 'investor name', 'owner', 'account holder', 'member', 'first holder'],
   holderPan: ['pan', 'pan card', 'pan no', 'pan number', 'holder pan', 'investor pan', 'tax id'],
@@ -312,6 +313,9 @@ export function parseRowToPatch(rowValues, mapping, module, holders = DEFAULT_HO
     } else if (f.type === 'url') {
       const u = safeUrl(str);
       if (u) rawPatch[key] = u;
+    } else if (f.type === 'currency') {
+      const code = str.toUpperCase().replace(/[^A-Z]/g, '');
+      if (CURRENCY_CODES.has(code)) rawPatch[key] = code;
     } else if (f.type === 'select' || f.type === 'segmented') {
       const opts = typeof f.options === 'function' ? [...FIXED_ASSET_CATEGORIES, ...LIQUID_ASSET_CATEGORIES] : f.options;
       rawPatch[key] = coerceOption(str, opts);

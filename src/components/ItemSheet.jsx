@@ -219,7 +219,8 @@ export default function ItemSheet({ module, item, initialDraft, onClose }) {
                     }
                     id={`f-${f.key}`}
                     value={f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key]}
-                    currency={currency}
+                    currency={draft.currency || currency}
+                    baseCurrency={currency}
                     holders={vault.settings?.holders}
                     onChange={(v) => onEdit(f, v)}
                     onPickInstitution={(inst) => fillFrom(inst, true, f.key)}

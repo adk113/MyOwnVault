@@ -5,7 +5,7 @@ import DateField from './DateField.jsx';
 import Sensitive from './Sensitive.jsx';
 import { DEFAULT_HOLDERS } from '../data/schema.js';
 import { matchInstitution, searchInstitutions } from '../data/institutions.js';
-import { currencyInfo, formatBytes, groupDigits } from '../lib/format.js';
+import { CURRENCIES, currencyInfo, formatBytes, groupDigits } from '../lib/format.js';
 import { isValidTotpSecret } from '../crypto/totp.js';
 
 export function generatePassword(len = 20) {
@@ -148,9 +148,20 @@ export function FileInput({ id, value, onChange, onError }) {
   );
 }
 
-export function FieldInput({ field, value, onChange, id, currency, holders, onPickInstitution, onError }) {
+export function FieldInput({ field, value, onChange, id, currency, baseCurrency, holders, onPickInstitution, onError }) {
   const { type } = field;
   switch (type) {
+    case 'currency': {
+      const base = baseCurrency || currency || 'INR';
+      return (
+        <select id={id} className="input select" value={value || ''} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Default ({base} · {currencyInfo(base).symbol})</option>
+          {CURRENCIES.map((c) => (
+            <option key={c.code} value={c.code}>{c.code} — {c.label}</option>
+          ))}
+        </select>
+      );
+    }
     case 'holder': {
       const list = Array.isArray(holders) && holders.length ? holders : DEFAULT_HOLDERS;
       const selected = list.find((h) => h.id === value);

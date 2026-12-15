@@ -4,7 +4,7 @@ import { Modal } from './ui.jsx';
 import Sensitive from './Sensitive.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { searchVault } from '../lib/search.js';
-import { formatMoney } from '../lib/format.js';
+import { formatMoney, itemCurrencyOf } from '../lib/format.js';
 import { useVault } from '../state/VaultContext.jsx';
 
 export default function GlobalSearchModal({ open, onClose, onSelect }) {
@@ -82,7 +82,7 @@ export default function GlobalSearchModal({ open, onClose, onSelect }) {
                   </div>
                   {r.module.headline && headVal != null && (
                     <span className={`gsearch-val ${r.module.headline.debt ? 'is-debt' : ''}`}>
-                      <Sensitive mask="••••">{formatMoney(headVal, currency, { decimals: Number(headVal) % 1 ? 2 : 0 })}</Sensitive>
+                      <Sensitive mask="••••">{formatMoney(headVal, itemCurrencyOf(r.item, currency), { decimals: Number(headVal) % 1 ? 2 : 0 })}</Sensitive>
                     </span>
                   )}
                   <ArrowRight size={15} className="gsearch-go" />

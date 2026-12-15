@@ -1,6 +1,6 @@
 import { MODULES, SECRET_TYPES, resolveHolder } from '../data/schema.js';
 import { computeNetWorth, filterVaultByHolder } from './analytics.js';
-import { formatMoney } from './format.js';
+import { convertAmount, formatMoney, itemCurrencyOf } from './format.js';
 import { prettyDate } from './dates.js';
 
 /** Keys that must NEVER appear in an emergency family summary report. */
@@ -50,6 +50,7 @@ export function buildEmergencyReport(vault, options = {}) {
   } = options;
 
   const currency = vault?.settings?.currency || 'INR';
+  const rates = vault?.settings?.exchangeRates;
   const holders = vault?.settings?.holders || [];
   const scopedVault = filterVaultByHolder(vault, holderId);
   const nw = computeNetWorth(scopedVault);
@@ -89,6 +90,15 @@ export function buildEmergencyReport(vault, options = {}) {
         details.push({ label: f.label.replace(/ \(.*\)/, ''), value: text });
       }
 
+      const rowCur = itemCurrencyOf(item, currency);
+      const rawHeadVal = mod.headline ? item[mod.headline.key] ?? 0 : 0;
+      const headText =
+        includeAmounts && mod.headline
+          ? rowCur !== currency
+            ? `${formatMoney(rawHeadVal, rowCur, { decimals: Number(rawHeadVal) % 1 ? 2 : 0 })} (≈ ${formatMoney(convertAmount(rawHeadVal, rowCur, currency, rates), currency)})`
+            : formatMoney(rawHeadVal, currency, { decimals: Number(rawHeadVal) % 1 ? 2 : 0 })
+          : '';
+
       return {
         id: item.id,
         title: item[mod.titleKey] || 'Untitled',
@@ -101,7 +111,7 @@ export function buildEmergencyReport(vault, options = {}) {
         location: item.location || '',
         portalUrl: item.portalUrl || '',
         headlineLabel: mod.headline?.label || '',
-        headlineValue: includeAmounts && mod.headline ? formatMoney(item[mod.headline.key] ?? 0, currency, { decimals: Number(item[mod.headline.key]) % 1 ? 2 : 0 }) : '',
+        headlineValue: headText,
         notes: includeNotes && item.notes ? item.notes : '',
         details,
       };
