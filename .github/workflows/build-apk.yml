@@ -42,14 +42,15 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_VERSION_CODE: ${{ 10 + github.run_number }}
-          ANDROID_VERSION_NAME: 1.${{ github.run_number }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
+          export ANDROID_VERSION_CODE=$((10 + RUN_NUMBER))
+          export ANDROID_VERSION_NAME="1.${RUN_NUMBER}"
           mkdir -p build-output
           cd android
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
-            echo "Building persistently signed Release APK (versionCode=$ANDROID_VERSION_CODE)..."
+            echo "Building persistently signed Release APK (versionCode=$ANDROID_VERSION_CODE, versionName=$ANDROID_VERSION_NAME)..."
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
             export ANDROID_KEYSTORE_PATH="$(pwd)/app/release.keystore"
             export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
