@@ -5,11 +5,13 @@ import ItemCard from './ItemCard.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import AssistDrawer from './AssistDrawer.jsx';
 import HolderFilterBar from './HolderFilterBar.jsx';
+import { FolderGrid, HoldingsTable, PortfolioSummaryBar, PortfolioToolbar } from './HoldingsView.jsx';
 import Sensitive from './Sensitive.jsx';
 import { Modal } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { itemInvestedValue, resolveHolder } from '../data/schema.js';
 import { formatMoney, safeUrl, toNum } from '../lib/format.js';
+import { computePortfolioSummary, groupHoldingsIntoFolders } from '../lib/folders.js';
 import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../lib/reorder.js';
 import { useVault } from '../state/VaultContext.jsx';
 import { useUI } from '../state/UIContext.jsx';
@@ -29,9 +31,14 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
   const [draggingId, setDraggingId] = useState(null);
   const [dragOrder, setDragOrder] = useState(null);
   const [branch, setBranch] = useState('all');
+  const [userViewMode, setUserViewMode] = useState(null); // null (auto) | 'folders' | 'table' | 'tiles'
+  const [openFolderKey, setOpenFolderKey] = useState(null);
+  const [folderLayout, setFolderLayout] = useState('table'); // 'table' | 'tiles'
+  const [sortBy, setSortBy] = useState('value');
   const dragCleanupRef = useRef(null);
 
   const items = vault.items[module.id] ?? EMPTY;
+  const isPortfolioModule = module.id === 'equities' || module.id === 'mutual';
   const holders = vault.settings?.holders;
   const activeHolder = holderFilter === 'all' || (holders || []).some((h) => h.id === holderFilter) ? holderFilter : 'all';
   const holderScopedItems = useMemo(
@@ -75,8 +82,6 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
   const totalPnl = totalInvested !== null ? total - totalInvested : null;
   const totalPnlPct = totalPnl !== null && totalInvested > 0 ? (totalPnl / totalInvested) * 100 : null;
   const isSubsetView = activeHolder !== 'all' || (hasBranches && branch !== 'all');
-  const canReorder = branchItems.length > 1 && !query.trim();
-  const activeReorderMode = reorderMode && canReorder;
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
@@ -103,46 +108,67 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
     if (!q) return branchItems;
     return branchItems.filter((it) => {
       const h = resolveHolder(it, holders);
-      return [it[module.titleKey], it[module.subtitleKey], it.institution, it.service, it.userId, it.portalNickname, it.portalUrl, it.recovery, it.notes, h.name, h.pan].some((v) =>
+      return [it[module.titleKey], it[module.subtitleKey], it.institution, it.portfolioGroup, it.service, it.userId, it.portalNickname, it.portalUrl, it.recovery, it.notes, h.name, h.pan].some((v) =>
         String(v || '').toLowerCase().includes(q),
       );
     });
   }, [branchItems, query, module, holders]);
 
+  const folders = useMemo(
+    () => (isPortfolioModule ? groupHoldingsIntoFolders(module.id, filtered, holders) : EMPTY),
+    [isPortfolioModule, module.id, filtered, holders],
+  );
+  const portfolioSummary = useMemo(
+    () => (isPortfolioModule ? computePortfolioSummary(module.id, branchItems) : null),
+    [isPortfolioModule, module.id, branchItems],
+  );
+  const effectiveViewMode = isPortfolioModule
+    ? (userViewMode ?? (focusItemId ? 'table' : branchItems.length >= 4 ? 'folders' : 'tiles'))
+    : 'tiles';
+  const activeFolder =
+    isPortfolioModule && effectiveViewMode === 'folders' && openFolderKey
+      ? folders.find((f) => f.key === openFolderKey) || null
+      : null;
+
+  const visibleItemsForTiles = activeFolder ? activeFolder.items : filtered;
+  const isTileView = !isPortfolioModule || effectiveViewMode === 'tiles' || (!!activeFolder && folderLayout === 'tiles');
+  const effectiveCanReorder = isTileView && visibleItemsForTiles.length > 1 && !query.trim();
+  const effectiveReorderMode = reorderMode && effectiveCanReorder;
+
   const displayItems = useMemo(
-    () => (dragOrder ? reorderByIds(branchItems, dragOrder) : filtered),
-    [dragOrder, branchItems, filtered],
+    () => (dragOrder ? reorderByIds(visibleItemsForTiles, dragOrder) : visibleItemsForTiles),
+    [dragOrder, visibleItemsForTiles],
   );
 
   const commitOrder = useCallback(
     (orderedVisibleIds) => {
-      if (isSubsetView) {
+      if (isSubsetView || activeFolder) {
         const mergedFull = reorderSubsetByIds(items, orderedVisibleIds).map((it) => it.id);
         reorderItems(module.id, mergedFull);
       } else {
         reorderItems(module.id, orderedVisibleIds);
       }
     },
-    [isSubsetView, items, module.id, reorderItems],
+    [isSubsetView, activeFolder, items, module.id, reorderItems],
   );
 
   const moveCard = useCallback(
     (id, delta) => {
-      if (!canReorder) return;
-      const ids = branchItems.map((it) => it.id);
+      if (!effectiveCanReorder) return;
+      const ids = visibleItemsForTiles.map((it) => it.id);
       const next = moveIdByDelta(ids, id, delta);
       if (next !== ids) commitOrder(next);
     },
-    [canReorder, branchItems, commitOrder],
+    [effectiveCanReorder, visibleItemsForTiles, commitOrder],
   );
 
   const startDrag = useCallback(
     (id, e) => {
-      if (!canReorder || e.button > 0) return;
+      if (!effectiveCanReorder || e.button > 0) return;
       e.preventDefault();
       dragCleanupRef.current?.();
 
-      const startOrder = branchItems.map((it) => it.id);
+      const startOrder = visibleItemsForTiles.map((it) => it.id);
       let currentOrder = startOrder;
       let lastSwap = { targetId: null, at: 0 };
       let pointerY = e.clientY;
@@ -205,7 +231,7 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
       window.addEventListener('pointerup', onUp);
       window.addEventListener('pointercancel', onCancel);
     },
-    [canReorder, branchItems, commitOrder, toast],
+    [effectiveCanReorder, visibleItemsForTiles, commitOrder, toast],
   );
 
   const launch = (item) => {
@@ -253,15 +279,15 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
               <input placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search entries" id="module-search" />
             </div>
           )}
-          {canReorder && (
+          {effectiveCanReorder && (
             <button
               type="button"
-              className={`btn ${activeReorderMode ? 'btn-primary' : 'btn-soft'}`}
+              className={`btn ${effectiveReorderMode ? 'btn-primary' : 'btn-soft'}`}
               onClick={() => setReorderMode((r) => !r)}
-              aria-pressed={activeReorderMode}
+              aria-pressed={effectiveReorderMode}
               id="toggle-reorder"
             >
-              {activeReorderMode ? <><Check size={16} /> Done</> : <><ArrowUpDown size={16} /> Reorder</>}
+              {effectiveReorderMode ? <><Check size={16} /> Done</> : <><ArrowUpDown size={16} /> Reorder</>}
             </button>
           )}
           {!module.isNonFinancial && (
@@ -317,7 +343,39 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
         </div>
       )}
 
-      {activeReorderMode && (
+      {isPortfolioModule && branchItems.length > 0 && (
+        <>
+          {!activeFolder && portfolioSummary && (
+            <PortfolioSummaryBar
+              summary={portfolioSummary}
+              folderCount={folders.length}
+              module={module}
+              currency={vault.settings.currency}
+            />
+          )}
+          <PortfolioToolbar
+            viewMode={activeFolder ? folderLayout : effectiveViewMode}
+            onChangeView={(m) => {
+              if (activeFolder) {
+                setFolderLayout(m);
+              } else {
+                setUserViewMode(m);
+                if (m !== 'folders') setOpenFolderKey(null);
+              }
+            }}
+            sortBy={sortBy}
+            onChangeSort={setSortBy}
+            activeFolder={activeFolder}
+            onBackToFolders={() => setOpenFolderKey(null)}
+            onAddToFolder={() => setEditing({ item: null })}
+            onImportToFolder={() => setImportOpen(true)}
+            module={module}
+            currency={vault.settings.currency}
+          />
+        </>
+      )}
+
+      {effectiveReorderMode && (
         <div className="reorder-banner" role="status">
           <ArrowUpDown size={15} />
           <span>Drag any tile by its grip handle or tap the arrows to rearrange. Order saves automatically.</span>
@@ -340,6 +398,34 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
               : `your first ${module.singular.toLowerCase()}`}
           </button>
         </motion.div>
+      ) : isPortfolioModule && effectiveViewMode === 'folders' && !activeFolder ? (
+        folders.length === 0 ? (
+          <p className="muted">No entries match “{query}”.</p>
+        ) : (
+          <FolderGrid
+            folders={folders}
+            module={module}
+            currency={vault.settings.currency}
+            onOpenFolder={(k) => setOpenFolderKey(k)}
+            onLaunch={launch}
+          />
+        )
+      ) : isPortfolioModule && ((effectiveViewMode === 'table') || (activeFolder && folderLayout !== 'tiles')) ? (
+        displayItems.length === 0 ? (
+          <p className="muted">No entries match “{query}”.</p>
+        ) : (
+          <HoldingsTable
+            module={module}
+            items={displayItems}
+            currency={vault.settings.currency}
+            holders={holders}
+            sortBy={sortBy}
+            showFolderCol={!activeFolder}
+            onEdit={(item) => setEditing({ item })}
+            onDelete={setConfirm}
+            onLaunch={launch}
+          />
+        )
       ) : (
         <motion.div layout className="deck">
           <AnimatePresence mode="popLayout">
@@ -349,8 +435,8 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
                 module={module}
                 item={it}
                 index={i}
-                canReorder={canReorder}
-                reorderMode={activeReorderMode}
+                canReorder={effectiveCanReorder}
+                reorderMode={effectiveReorderMode}
                 isDragging={draggingId === it.id}
                 isFirst={i === 0}
                 isLast={i === displayItems.length - 1}
@@ -368,12 +454,19 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
 
       {editing && (
         <ItemSheet
-          key={editing.item?.id || `new-${branch}-${activeHolder}`}
+          key={editing.item?.id || `new-${branch}-${activeHolder}-${openFolderKey || ''}`}
           module={module}
           item={editing.item}
           initialDraft={{
             ...(activeHolder !== 'all' ? { holderId: activeHolder } : {}),
             ...(hasBranches && branch !== 'all' && branchKey ? { [branchKey]: branch } : {}),
+            ...(activeFolder
+              ? {
+                  ...(activeFolder.explicitGroup || activeFolder.label ? { portfolioGroup: activeFolder.label } : {}),
+                  ...(activeFolder.institution ? { institution: activeFolder.institution } : {}),
+                  ...(!activeFolder.holder.inferred && activeFolder.holder.id !== 'custom' ? { holderId: activeFolder.holder.id } : {}),
+                }
+              : {}),
           }}
           onClose={() => setEditing(null)}
         />
@@ -388,6 +481,18 @@ export default function ModuleView({ module, focusItemId, onClearFocus }) {
             existingItems={items}
             currency={vault.settings.currency}
             holders={vault.settings?.holders}
+            contextLabel={activeFolder?.label}
+            defaultPatch={
+              activeFolder
+                ? {
+                    portfolioGroup: activeFolder.label,
+                    ...(activeFolder.institution ? { institution: activeFolder.institution } : {}),
+                    ...(!activeFolder.holder.inferred && activeFolder.holder.id !== 'custom' ? { holderId: activeFolder.holder.id } : {}),
+                  }
+                : activeHolder !== 'all'
+                  ? { holderId: activeHolder }
+                  : null
+            }
             onClose={() => setImportOpen(false)}
             onApply={(nextList, stats) => {
               bulkUpsertItems(module.id, nextList);

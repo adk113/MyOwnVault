@@ -260,6 +260,7 @@ export const MODULES = [
       ...holderGroup(),
       { key: 'title', label: 'Instrument Title', type: 'text', required: true, hint: 'e.g. "Parag Parikh Flexi Cap – Direct Growth"' },
       { key: 'institution', label: 'AMC / Fund House', type: 'institution', kind: 'm' },
+      { key: 'portfolioGroup', label: 'Account / Folder Name (optional)', type: 'text', hint: 'Group funds into a folder (e.g. "Zerodha Coin", "Groww SIPs"). Defaults to AMC / Fund House.' },
       { key: 'folio', label: 'Folio Reference', type: 'text', copy: true, sensitive: true },
       { key: 'category', label: 'Asset Categorization', type: 'select', options: ['Equity', 'Debt', 'Hybrid'] },
       { key: 'units', label: 'Fractional Units Held', type: 'number', step: '0.001' },
@@ -309,6 +310,7 @@ export const MODULES = [
       { key: 'ticker', label: 'Portfolio / Equity Name', type: 'text', required: true, hint: 'e.g. "Zerodha Demat Portfolio" or "RELIANCE, AAPL"' },
       { key: 'depository', label: 'Depository Participant', type: 'select', options: ['NSDL', 'CDSL', 'DTCC', 'Other'] },
       { key: 'institution', label: 'Broker Profile', type: 'institution', kind: 'k', required: true },
+      { key: 'portfolioGroup', label: 'Demat Account / Folder Name (optional)', type: 'text', hint: 'Group stocks into a folder (e.g. "Zerodha – Core", "ICICI Direct"). Defaults to Broker name.' },
       {
         key: 'trackingMode',
         label: 'Cost Tracking Mode',

@@ -136,6 +136,7 @@ const FIELD_SYNONYMS = {
   estValue: ['estimated value', 'realizable value', 'current value', 'market value', 'estimated realizable value'],
   portalNickname: ['portal nickname', 'portal name'],
   portalUrl: ['portal url', 'url', 'website', 'link', 'login url', 'amc portal link'],
+  portfolioGroup: ['folder', 'folder name', 'sub folder', 'subfolder', 'demat', 'demat account', 'demat account folder name', 'account folder name', 'portfolio group', 'broker account'],
   holderName: ['holder', 'holder name', 'holding person', 'investor', 'investor name', 'owner', 'account holder', 'member', 'first holder'],
   holderPan: ['pan', 'pan card', 'pan no', 'pan number', 'holder pan', 'investor pan', 'tax id'],
   notes: ['notes', 'additional notes', 'remarks', 'comments', 'comment', 'memo'],
@@ -388,7 +389,7 @@ export function parseRowToPatch(rowValues, mapping, module, holders = DEFAULT_HO
  * Build a non-destructive preview plan comparing parsed rows against existing module items.
  * Returns rows with status: 'new' | 'update' | 'same' | 'skip'.
  */
-export function buildImportPlan(rows, headerRowIndex, mapping, module, existingItems = [], holders = DEFAULT_HOLDERS) {
+export function buildImportPlan(rows, headerRowIndex, mapping, module, existingItems = [], holders = DEFAULT_HOLDERS, defaultPatch = null) {
   const dataRows = rows.slice(headerRowIndex + 1);
   const fieldByKey = Object.fromEntries(module.fields.map((f) => [f.key, f]));
   const plan = [];
@@ -396,7 +397,8 @@ export function buildImportPlan(rows, headerRowIndex, mapping, module, existingI
   for (let i = 0; i < dataRows.length; i++) {
     const values = dataRows[i] || [];
     if (!values.some((v) => String(v || '').trim() !== '')) continue;
-    const patch = parseRowToPatch(values, mapping, module, holders);
+    const rawParsed = parseRowToPatch(values, mapping, module, holders);
+    const patch = defaultPatch ? { ...defaultPatch, ...rawParsed } : rawParsed;
     const titleVal = patch[module.titleKey];
 
     // Skip footer summary rows like "Total" / "Grand Total"

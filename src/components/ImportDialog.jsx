@@ -36,7 +36,7 @@ function fmtVal(field, value, currency) {
 
 const EMPTY_ROWS = [];
 
-export default function ImportDialog({ open, module, existingItems, currency, holders, onClose, onApply }) {
+export default function ImportDialog({ open, module, existingItems, currency, holders, defaultPatch, contextLabel, onClose, onApply }) {
   const fileRef = useRef(null);
   const [fileName, setFileName] = useState('');
   const [sheets, setSheets] = useState([]);
@@ -98,8 +98,8 @@ export default function ImportDialog({ open, module, existingItems, currency, ho
 
   const basePlan = useMemo(() => {
     if (!activeSheet) return [];
-    return buildImportPlan(rows, headerRow, mapping, module, existingItems, holders);
-  }, [activeSheet, rows, headerRow, mapping, module, existingItems, holders]);
+    return buildImportPlan(rows, headerRow, mapping, module, existingItems, holders, defaultPatch);
+  }, [activeSheet, rows, headerRow, mapping, module, existingItems, holders, defaultPatch]);
 
   const plan = useMemo(
     () => basePlan.map((r) => (overrides[r.rowIndex] !== undefined ? { ...r, selected: overrides[r.rowIndex] } : r)),
@@ -155,7 +155,7 @@ export default function ImportDialog({ open, module, existingItems, currency, ho
       open={open}
       onClose={onClose}
       width={780}
-      title={`Import ${module.label}`}
+      title={contextLabel ? `Import into ${contextLabel}` : `Import ${module.label}`}
       footer={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>

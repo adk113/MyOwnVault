@@ -8,6 +8,7 @@ import { applyMerge, diffVaults } from '../src/lib/backup.js';
 import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode, itemInvestedValue, mutualInvestedValue, resolveHolder } from '../src/data/schema.js';
 import { searchVault } from '../src/lib/search.js';
 import { buildEmergencyReport, renderEmergencyReportHtml } from '../src/lib/emergencyReport.js';
+import { computePortfolioSummary, groupHoldingsIntoFolders, sortHoldings } from '../src/lib/folders.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
@@ -633,4 +634,68 @@ test('Mutual Fund P&L, Backup Health, Global Search, and Redacted Emergency Summ
   assert.ok(!html.includes('808182'));
   assert.ok(!html.includes('DigiLocker'));
   assert.ok(!html.includes('<script>alert(1)</script>'));
+});
+
+test('Equities & Mutual Funds group into folders with per-folder and overall Net P&L, sorting, and folder import', () => {
+  const holders = [
+    { id: 'self', name: 'Aditya', pan: 'ABCDE1234F', hue: 188 },
+    { id: 'spouse', name: 'Priya', pan: 'WXYZP9876K', hue: 315 },
+  ];
+
+  const stocks = [
+    { id: 's1', ticker: 'RELIANCE', institution: 'Zerodha', quantity: 10, avgCost: 2000, valuation: 26000 }, // +6000 (+30%)
+    { id: 's2', ticker: 'TCS', institution: 'Zerodha', quantity: 5, avgCost: 4000, valuation: 18000 }, // -2000 (-10%)
+    { id: 's3', ticker: 'INFY', institution: 'Zerodha', holderId: 'spouse', portfolioGroup: 'Wife Long Term', quantity: 20, avgCost: 1500, valuation: 36000 }, // +6000 (+20%)
+  ];
+
+  const eqFolders = groupHoldingsIntoFolders('equities', stocks, holders);
+  assert.equal(eqFolders.length, 2);
+  const selfZerodha = eqFolders.find((f) => f.label === 'Zerodha');
+  assert.equal(selfZerodha.count, 2);
+  assert.equal(selfZerodha.totalInvested, 40000);
+  assert.equal(selfZerodha.totalValue, 44000);
+  assert.equal(selfZerodha.pnl, 4000);
+  assert.equal(Math.round(selfZerodha.pnlPct), 10);
+
+  const wifeFolder = eqFolders.find((f) => f.label === 'Wife Long Term');
+  assert.equal(wifeFolder.holder.id, 'spouse');
+  assert.equal(wifeFolder.pnl, 6000);
+
+  const overall = computePortfolioSummary('equities', stocks);
+  assert.equal(overall.totalInvested, 70000);
+  assert.equal(overall.totalValue, 80000);
+  assert.equal(overall.pnl, 10000);
+
+  // Sorting: top gainer vs top loser vs highest value
+  assert.equal(sortHoldings('equities', stocks, 'gain')[0].ticker, 'RELIANCE');
+  assert.equal(sortHoldings('equities', stocks, 'loss')[0].ticker, 'TCS');
+  assert.equal(sortHoldings('equities', stocks, 'value')[0].ticker, 'INFY');
+
+  // Mutual funds folder grouping
+  const mfs = [
+    { id: 'm1', title: 'PPFAS Flexi Cap', institution: 'PPFAS Mutual Fund', portfolioGroup: 'Coin SIPs', units: 100, avgCost: 50, nav: 75, valuation: 7500 },
+    { id: 'm2', title: 'HDFC Mid Cap', institution: 'HDFC Mutual Fund', portfolioGroup: 'Coin SIPs', units: 50, avgCost: 100, nav: 120, valuation: 6000 },
+  ];
+  const mfFolders = groupHoldingsIntoFolders('mutual', mfs, holders);
+  assert.equal(mfFolders.length, 1);
+  assert.equal(mfFolders[0].label, 'Coin SIPs');
+  assert.equal(mfFolders[0].totalInvested, 10000);
+  assert.equal(mfFolders[0].totalValue, 13500);
+  assert.equal(mfFolders[0].pnl, 3500);
+
+  // Folder-scoped CSV import tags new stocks into the active folder automatically
+  const eqMod = MODULES.find((m) => m.id === 'equities');
+  const csv = 'Symbol,Qty,Avg Price,LTP\nHDFCBANK,10,1500,1700';
+  const rows = parseCsv(csv);
+  const map = autoMapColumns(rows[0], eqMod);
+  const plan = buildImportPlan(rows, 0, map, eqMod, stocks, holders, {
+    portfolioGroup: 'Wife Long Term',
+    institution: 'Zerodha',
+    holderId: 'spouse',
+  });
+  assert.equal(plan[0].status, 'new');
+  assert.equal(plan[0].patch.portfolioGroup, 'Wife Long Term');
+  assert.equal(plan[0].patch.institution, 'Zerodha');
+  assert.equal(plan[0].patch.holderId, 'spouse');
+  assert.equal(plan[0].patch.valuation, 17000);
 });
