@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  DatabaseBackup, Download, Fingerprint, History, KeyRound, Palette, QrCode, RotateCcw, ShieldAlert, Siren, Smartphone, Timer, Trash2, Upload, Loader2,
+  DatabaseBackup, Download, Fingerprint, History, KeyRound, Palette, Plus, QrCode, RotateCcw, ShieldAlert, Siren, Smartphone, Timer, Trash2, Upload, Users, Loader2,
 } from 'lucide-react';
 import { Modal, ThemeSlider } from './ui.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import MergeDialog from './MergeDialog.jsx';
+import SecretBadge from './SecretBadge.jsx';
+import { DEFAULT_HOLDERS, HOLDER_HUES, newId } from '../data/schema.js';
 import { CURRENCIES } from '../lib/format.js';
 import { downloadText } from '../lib/backup.js';
 import { MAX_PASSWORD, MIN_PASSWORD, scorePassword } from '../lib/password.js';
@@ -90,6 +92,26 @@ export default function Settings() {
   const [merge, setMerge] = useState(null);
   const fileRef = useRef(null);
 
+  const holders = vault?.settings?.holders?.length ? vault.settings.holders : DEFAULT_HOLDERS;
+
+  const updateHolder = (id, patch) => {
+    const next = holders.map((h) => (h.id === id ? { ...h, ...patch } : h));
+    v.updateSettings({ holders: next });
+  };
+
+  const addHolder = () => {
+    const hue = HOLDER_HUES[holders.length % HOLDER_HUES.length];
+    const next = [...holders, { id: `h_${newId().slice(0, 8)}`, name: `Member ${holders.length + 1}`, pan: '', hue }];
+    v.updateSettings({ holders: next });
+    toast('Family member added');
+  };
+
+  const removeHolder = (id) => {
+    if (holders.length <= 1) return;
+    v.updateSettings({ holders: holders.filter((h) => h.id !== id) });
+    toast('Family member removed · existing entries remain intact');
+  };
+
   const loadSnaps = useCallback(async () => setSnaps(await v.listSnapshots()), [v]);
   useEffect(() => {
     if (isDecoy) return undefined;
@@ -130,6 +152,64 @@ export default function Settings() {
             <span className="input-suffix">%</span>
           </div>
         </Row>
+      </Section>
+
+      <Section
+        icon={<Users size={18} />}
+        title="Family Holders & PAN Cards"
+        desc="Save each family member's name and PAN once (encrypted locally). Tag any tile to Self, Wife / Spouse, Joint, or another member to filter your Dashboard and categories instantly."
+      >
+        <div className="holders-editor">
+          {holders.map((h, idx) => (
+            <div key={h.id} className="holder-edit-row" style={{ '--h-hue': h.hue ?? 188 }}>
+              <span className="holder-dot holder-dot-lg" />
+              <input
+                className="input"
+                value={h.name}
+                placeholder="Holder name (e.g. Aditya, Wife)"
+                aria-label="Holder name"
+                onChange={(e) => updateHolder(h.id, { name: e.target.value })}
+              />
+              <input
+                className="input mono"
+                value={h.pan || ''}
+                placeholder="PAN / Tax ID (e.g. ABCDE1234F)"
+                aria-label={`${h.name} PAN`}
+                maxLength={20}
+                onChange={(e) => updateHolder(h.id, { pan: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '') })}
+              />
+              <div className="holder-hue-picker" role="group" aria-label="Badge color">
+                {HOLDER_HUES.map((hue) => (
+                  <button
+                    key={hue}
+                    type="button"
+                    className={`hue-swatch ${h.hue === hue ? 'is-on' : ''}`}
+                    style={{ '--sw': hue }}
+                    onClick={() => updateHolder(h.id, { hue })}
+                    aria-label={`Color ${hue}`}
+                  />
+                ))}
+              </div>
+              {h.pan && <SecretBadge label="PAN" value={h.pan} kind="idnum" size="sm" />}
+              {idx > 0 && (
+                <button
+                  type="button"
+                  className="icon-btn icon-danger"
+                  onClick={() => removeHolder(h.id)}
+                  aria-label={`Remove ${h.name}`}
+                  title="Remove member (entries stay intact)"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="holders-foot">
+          <button type="button" className="btn btn-soft btn-sm" onClick={addHolder} id="add-family-holder">
+            <Plus size={14} /> Add Family Member
+          </button>
+        </div>
       </Section>
 
       {!isDecoy && (

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Eye, EyeOff, Globe, Paperclip, Sparkles, Trash2, Wand2, Check, Building } from 'lucide-react';
+import { Eye, EyeOff, Globe, Paperclip, Sparkles, Trash2, Wand2, Check, Building, User } from 'lucide-react';
 import DateField from './DateField.jsx';
+import Sensitive from './Sensitive.jsx';
+import { DEFAULT_HOLDERS } from '../data/schema.js';
 import { matchInstitution, searchInstitutions } from '../data/institutions.js';
 import { currencyInfo, formatBytes, groupDigits } from '../lib/format.js';
 import { isValidTotpSecret } from '../crypto/totp.js';
@@ -146,9 +148,60 @@ export function FileInput({ id, value, onChange, onError }) {
   );
 }
 
-export function FieldInput({ field, value, onChange, id, currency, onPickInstitution, onError }) {
+export function FieldInput({ field, value, onChange, id, currency, holders, onPickInstitution, onError }) {
   const { type } = field;
   switch (type) {
+    case 'holder': {
+      const list = Array.isArray(holders) && holders.length ? holders : DEFAULT_HOLDERS;
+      const selected = list.find((h) => h.id === value);
+      return (
+        <div className="holder-picker" id={id} role="radiogroup" aria-label={field.label}>
+          <div className="holder-pills">
+            {list.map((h) => {
+              const isOn = value === h.id;
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isOn}
+                  className={`holder-pill ${isOn ? 'is-active' : ''}`}
+                  style={{ '--h-hue': h.hue ?? 188 }}
+                  onClick={() => onChange(isOn ? '' : h.id)}
+                >
+                  <span className="holder-dot" />
+                  <span>{h.name}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={value === 'custom'}
+              className={`holder-pill ${value === 'custom' ? 'is-active' : ''}`}
+              style={{ '--h-hue': 220 }}
+              onClick={() => onChange(value === 'custom' ? '' : 'custom')}
+            >
+              <User size={12} />
+              <span>Custom</span>
+            </button>
+          </div>
+          {selected ? (
+            <span className="field-hint">
+              {selected.pan ? (
+                <>
+                  Linked PAN: <Sensitive mask="••••••••••"><b className="mono">{selected.pan}</b></Sensitive> (managed in Settings → Family Holders)
+                </>
+              ) : (
+                'No PAN saved for this member yet – add it once in Settings → Family Holders.'
+              )}
+            </span>
+          ) : !value ? (
+            <span className="field-hint">Optional – pick who owns this entry (Self, Wife / Spouse, Joint, or Custom).</span>
+          ) : null}
+        </div>
+      );
+    }
     case 'institution':
       return <InstitutionField id={id} value={value} kind={field.kind} placeholder={field.placeholder} onChange={onChange} onPick={onPickInstitution} />;
     case 'date':

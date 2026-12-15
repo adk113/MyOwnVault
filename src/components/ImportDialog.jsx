@@ -36,7 +36,7 @@ function fmtVal(field, value, currency) {
 
 const EMPTY_ROWS = [];
 
-export default function ImportDialog({ open, module, existingItems, currency, onClose, onApply }) {
+export default function ImportDialog({ open, module, existingItems, currency, holders, onClose, onApply }) {
   const fileRef = useRef(null);
   const [fileName, setFileName] = useState('');
   const [sheets, setSheets] = useState([]);
@@ -98,8 +98,8 @@ export default function ImportDialog({ open, module, existingItems, currency, on
 
   const basePlan = useMemo(() => {
     if (!activeSheet) return [];
-    return buildImportPlan(rows, headerRow, mapping, module, existingItems);
-  }, [activeSheet, rows, headerRow, mapping, module, existingItems]);
+    return buildImportPlan(rows, headerRow, mapping, module, existingItems, holders);
+  }, [activeSheet, rows, headerRow, mapping, module, existingItems, holders]);
 
   const plan = useMemo(
     () => basePlan.map((r) => (overrides[r.rowIndex] !== undefined ? { ...r, selected: overrides[r.rowIndex] } : r)),

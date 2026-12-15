@@ -67,8 +67,9 @@ export default function ItemSheet({ module, item, initialDraft, onClose }) {
   const sections = useMemo(() => {
     const f = module.fields.filter((x) => !x.when || x.when(draft));
     return [
-      { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'portal' && x.group !== 'notes' && x.group !== 'debitCard') },
-      { id: 'creds', title: 'Credentials · tap-to-copy badges once saved', fields: f.filter((x) => isBadgeType(x) && x.group !== 'debitCard') },
+      { id: 'holder', title: 'Holding Person & PAN', fields: f.filter((x) => x.group === 'holder') },
+      { id: 'details', title: 'Details', fields: f.filter((x) => !isBadgeType(x) && x.group !== 'holder' && x.group !== 'portal' && x.group !== 'notes' && x.group !== 'debitCard') },
+      { id: 'creds', title: 'Credentials · tap-to-copy badges once saved', fields: f.filter((x) => isBadgeType(x) && x.group !== 'holder' && x.group !== 'debitCard') },
       { id: 'debitCard', title: 'Debit Card Details (optional)', fields: f.filter((x) => x.group === 'debitCard') },
       { id: 'portal', title: 'Smart Portal Link', fields: f.filter((x) => x.group === 'portal') },
       { id: 'notes', title: 'Additional Notes', fields: f.filter((x) => x.group === 'notes') },
@@ -85,7 +86,18 @@ export default function ItemSheet({ module, item, initialDraft, onClose }) {
   const onEdit = (field, value) => {
     if (field.key === 'portalUrl') auto.current.url = false;
     if (field.key === 'portalNickname') auto.current.nick = false;
-    if (field.key === 'assetGroup') {
+    if (field.key === 'holderId') {
+      setDraft((d) => {
+        const next = { ...d, holderId: value };
+        if (value && value !== 'custom') {
+          delete next.holderName;
+          delete next.holderPan;
+        }
+        return module.compute ? module.compute(next) : next;
+      });
+    } else if (field.key === 'holderPan') {
+      set(field.key, String(value || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''));
+    } else if (field.key === 'assetGroup') {
       setDraft((d) => {
         let next = { ...d, assetGroup: value };
         const catField = module.fields.find((x) => x.key === 'category');
@@ -208,6 +220,7 @@ export default function ItemSheet({ module, item, initialDraft, onClose }) {
                     id={`f-${f.key}`}
                     value={f.defaultValue ? (draft[f.key] ?? f.defaultValue(draft)) : draft[f.key]}
                     currency={currency}
+                    holders={vault.settings?.holders}
                     onChange={(v) => onEdit(f, v)}
                     onPickInstitution={(inst) => fillFrom(inst, true, f.key)}
                     onError={(m) => toast(m, 'danger')}

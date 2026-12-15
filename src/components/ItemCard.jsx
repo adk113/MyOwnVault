@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronDown, Download, ExternalLink, GripVertical, Pencil, Rocket, StickyNote, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronDown, Download, ExternalLink, GripVertical, Pencil, Rocket, StickyNote, Trash2, User } from 'lucide-react';
 import Sensitive from './Sensitive.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { ModuleIcon } from './Icons.jsx';
-import { equityInvestedValue, isBadgeType } from '../data/schema.js';
+import { equityInvestedValue, isBadgeType, resolveHolder } from '../data/schema.js';
 import { formatMoney, hostOf, safeUrl, toNum } from '../lib/format.js';
 import { daysUntil, prettyDate, displayDate } from '../lib/dates.js';
 import { useVault } from '../state/VaultContext.jsx';
@@ -77,6 +77,8 @@ export default function ItemCard({
   const highApr = module.id === 'liabilities' && apr > toNum(vault.settings.aprThreshold) && toNum(item.balance) > 0;
   const branchId = typeof module.branchOf === 'function' ? module.branchOf(item) : null;
   const branchMeta = branchId ? module.branches?.find((b) => b.id === branchId) : null;
+  const holder = resolveHolder(item, vault.settings?.holders);
+  const showHolderFlag = !holder.inferred;
   const util = module.id === 'credit' && toNum(item.creditLimit) > 0 ? Math.min(100, (toNum(item.outstanding) / toNum(item.creditLimit)) * 100) : null;
   const invested = module.id === 'equities' ? equityInvestedValue(item) : null;
   const hasValuation = item.valuation !== undefined && item.valuation !== '' && item.valuation !== null;
@@ -85,6 +87,7 @@ export default function ItemCard({
   const detailFields = module.fields.filter(
     (f) =>
       !f.virtual &&
+      f.group !== 'holder' &&
       ![module.titleKey, module.subtitleKey, 'institution', 'portalNickname'].includes(f.key) &&
       item[f.key] !== undefined &&
       item[f.key] !== '' &&
@@ -117,6 +120,11 @@ export default function ItemCard({
           {subtitle && <p>{subtitle}</p>}
         </div>
         <div className="card-flags">
+          {showHolderFlag && (
+            <span className="flag flag-holder" style={{ '--h-hue': holder.hue }} title={holder.pan ? `Holder: ${holder.name} (PAN saved)` : `Holder: ${holder.name}`}>
+              <User size={11} /> {holder.name}
+            </span>
+          )}
           {branchMeta && (
             <span className={`flag flag-branch flag-${branchMeta.id}`} style={{ '--flag-hue': branchMeta.hue }}>
               {branchMeta.id === 'liquid' ? 'Liquid' : branchMeta.id === 'fixed' ? 'Fixed' : branchMeta.short}
@@ -237,7 +245,14 @@ export default function ItemCard({
         {open && (
           <motion.div className="card-details" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: 'easeInOut' }}>
             <div className="details-grid">
-              {detailFields.length === 0 && <p className="muted">No additional details saved.</p>}
+              {(!holder.inferred || holder.pan) && (
+                <div className="detail">
+                  <span className="detail-label">Holding Person</span>
+                  <span className="detail-value">{holder.name}</span>
+                </div>
+              )}
+              {holder.pan && <SecretBadge label="Holder PAN" value={holder.pan} kind="idnum" size="sm" block />}
+              {detailFields.length === 0 && holder.inferred && !holder.pan && <p className="muted">No additional details saved.</p>}
               {detailFields.map((f) => <DetailRow key={f.key} field={f} value={item[f.key]} currency={currency} />)}
             </div>
           </motion.div>

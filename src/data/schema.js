@@ -8,6 +8,60 @@
  * Flags: required, copy (copy badge for plain text), sensitive (masked by privacy toggle), full (full row)
  */
 
+export const DEFAULT_HOLDERS = [
+  { id: 'self', name: 'Self', pan: '', hue: 188 },
+  { id: 'spouse', name: 'Wife / Spouse', pan: '', hue: 315 },
+  { id: 'joint', name: 'Joint', pan: '', hue: 152 },
+];
+
+export const HOLDER_HUES = [188, 315, 152, 38, 268, 215];
+
+const normHolderStr = (s) => String(s || '').trim().toLowerCase();
+
+/** Resolve an item's effective holder (name, PAN, color) from saved family profiles without mutating legacy data. */
+export function resolveHolder(item, holders = DEFAULT_HOLDERS) {
+  const list = Array.isArray(holders) && holders.length > 0 ? holders : DEFAULT_HOLDERS;
+  const primary = list[0];
+  if (!item) return { ...primary, inferred: true };
+
+  if (item.holderId) {
+    const byId = list.find((h) => h.id === item.holderId);
+    if (byId) {
+      return {
+        id: byId.id,
+        name: item.holderName || byId.name,
+        pan: item.holderPan || byId.pan || '',
+        hue: byId.hue ?? 188,
+        inferred: false,
+      };
+    }
+  }
+
+  // Match custom name or PAN against saved family profiles if available
+  if (item.holderPan) {
+    const panQ = normHolderStr(item.holderPan);
+    const byPan = list.find((h) => h.pan && normHolderStr(h.pan) === panQ);
+    if (byPan) return { id: byPan.id, name: item.holderName || byPan.name, pan: item.holderPan || byPan.pan, hue: byPan.hue ?? 188, inferred: false };
+  }
+  if (item.holderName) {
+    const nameQ = normHolderStr(item.holderName);
+    const byName = list.find((h) => normHolderStr(h.name) === nameQ);
+    if (byName) return { id: byName.id, name: byName.name, pan: item.holderPan || byName.pan || '', hue: byName.hue ?? 188, inferred: false };
+    return { id: 'custom', name: item.holderName, pan: item.holderPan || '', hue: 220, inferred: false };
+  }
+  if (item.holderPan) {
+    return { id: 'custom', name: 'Custom Holder', pan: item.holderPan, hue: 220, inferred: false };
+  }
+
+  return { id: primary.id, name: primary.name, pan: primary.pan || '', hue: primary.hue ?? 188, inferred: true };
+}
+
+const holderGroup = () => [
+  { key: 'holderId', label: 'Holding Person', type: 'holder', group: 'holder', full: true },
+  { key: 'holderName', label: 'Custom Holder Name', type: 'text', group: 'holder', when: (d) => d.holderId === 'custom' || (!d.holderId && !!d.holderName), hint: 'Optional one-off name if not in Family Holders' },
+  { key: 'holderPan', label: 'PAN / Tax ID Override', type: 'idnum', group: 'holder', when: (d) => d.holderId === 'custom' || (!d.holderId && !!d.holderPan), hint: 'Optional override – profile PAN is used automatically when a family member is picked' },
+];
+
 const portalGroup = (urlLabel, nickHint = 'e.g. "Salary account login"') => [
   { key: 'portalNickname', label: 'Portal Nickname', type: 'text', hint: nickHint, group: 'portal' },
   {
@@ -100,6 +154,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       { key: 'nickname', label: 'Account Nickname', type: 'text', required: true, hint: 'e.g. "Primary Salary"' },
       { key: 'institution', label: 'Financial Institution', type: 'institution', kind: 'b', required: true },
       { key: 'accountNumber', label: 'Account Number', type: 'text', copy: true, sensitive: true },
@@ -145,6 +200,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       { key: 'nickname', label: 'Card Name', type: 'text', required: true, hint: 'e.g. "Amazon Pay ICICI"' },
       { key: 'institution', label: 'Issuing Entity', type: 'institution', kind: 'c', required: true },
       { key: 'cardNumber', label: 'Complete Card Number', type: 'cardnumber' },
@@ -187,6 +243,7 @@ export const MODULES = [
     },
     compute: (d) => ({ ...d, valuation: Math.round((Number(d.units) || 0) * (Number(d.nav) || 0) * 100) / 100 }),
     fields: [
+      ...holderGroup(),
       { key: 'title', label: 'Instrument Title', type: 'text', required: true, hint: 'e.g. "Parag Parikh Flexi Cap – Direct Growth"' },
       { key: 'institution', label: 'AMC / Fund House', type: 'institution', kind: 'm' },
       { key: 'folio', label: 'Folio Reference', type: 'text', copy: true, sensitive: true },
@@ -234,6 +291,7 @@ export const MODULES = [
       return { ...d, computedInvested };
     },
     fields: [
+      ...holderGroup(),
       { key: 'ticker', label: 'Portfolio / Equity Name', type: 'text', required: true, hint: 'e.g. "Zerodha Demat Portfolio" or "RELIANCE, AAPL"' },
       { key: 'depository', label: 'Depository Participant', type: 'select', options: ['NSDL', 'CDSL', 'DTCC', 'Other'] },
       { key: 'institution', label: 'Broker Profile', type: 'institution', kind: 'k', required: true },
@@ -287,6 +345,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       { key: 'name', label: 'Portfolio Name', type: 'text', required: true, hint: 'EPF, PPF, NPS, 401k, IRA, Superannuation…', suggestions: ['EPF', 'PPF', 'NPS', '401(k)', 'IRA', 'Superannuation'] },
       { key: 'institution', label: 'Issuing Government Body / Employer', type: 'institution', kind: 'r', required: true },
       { key: 'accountRef', label: 'PAN / UAN / SSN Reference', type: 'idnum' },
@@ -332,6 +391,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       {
         key: 'assetGroup',
         label: 'Asset Branch',
@@ -385,6 +445,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       { key: 'title', label: 'Debt Account Title', type: 'text', required: true, hint: 'e.g. "Home Loan – SBI"' },
       { key: 'institution', label: 'Financing Institution', type: 'institution', kind: 'l', required: true },
       { key: 'reference', label: 'Reference Identification', type: 'text', copy: true, sensitive: true },
@@ -422,6 +483,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       { key: 'policyName', label: 'Policy Name', type: 'text', required: true, hint: 'e.g. "Term Cover 1Cr" or "Family Floater Health"' },
       { key: 'provider', label: 'Insurance Provider', type: 'institution', kind: 'i', required: true, hint: 'e.g. LIC, Max Life, Geico, Allianz' },
       { key: 'policyNumber', label: 'Policy Number', type: 'cardnumber', copy: true, sensitive: true },
@@ -461,6 +523,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       { key: 'description', label: 'Resource Description', type: 'text', required: true, hint: 'e.g. "10 g gold coin"' },
       { key: 'metal', label: 'Metal Specification', type: 'select', options: ['Gold', 'Silver', 'Platinum'] },
       { key: 'purity', label: 'Material Purity Designation', type: 'text', hint: 'e.g. 24K / 999' },
@@ -503,6 +566,7 @@ export const MODULES = [
       ],
     },
     fields: [
+      ...holderGroup(),
       {
         key: 'credGroup',
         label: 'Account Category',
@@ -540,7 +604,7 @@ export const ASSET_CLASSES = ['Cash', 'Liquid Assets', 'Stocks', 'Mutual Funds',
 export const emptyVault = () => ({
   v: 1,
   items: Object.fromEntries(MODULES.map((m) => [m.id, []])),
-  settings: { currency: 'INR', aprThreshold: 12 },
+  settings: { currency: 'INR', aprThreshold: 12, holders: DEFAULT_HOLDERS.map((h) => ({ ...h })) },
   updatedAt: Date.now(),
 });
 

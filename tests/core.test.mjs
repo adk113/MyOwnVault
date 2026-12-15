@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { KDF_ITERATIONS, decryptJSON, deriveQuestionsSecret, encryptJSON, newDataKey, passphraseDecrypt, passphraseEncrypt, rawToKey, unwrapRaw, wrapRaw } from '../src/crypto/vaultCrypto.js';
 import { generateTotp, isValidTotpSecret } from '../src/crypto/totp.js';
 import { daysUntil, fromISO, parseDateInput } from '../src/lib/dates.js';
-import { computeNetWorth, diversification, generateInsights } from '../src/lib/analytics.js';
+import { computeNetWorth, diversification, filterVaultByHolder, generateInsights } from '../src/lib/analytics.js';
 import { applyMerge, diffVaults } from '../src/lib/backup.js';
-import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode } from '../src/data/schema.js';
+import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode, resolveHolder } from '../src/data/schema.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
@@ -494,4 +494,45 @@ test('portfolio upload: parses CSV + XLSX, auto-maps broker columns, and updates
     ['Scheme Name', 'Units', 'Current Value'],
     ['Axis Bluechip', '120.5', '8435'],
   ]);
+});
+
+test('Family Holder profiles & PAN filter Dashboard/categories cleanly and link CSV imports', () => {
+  const holders = [
+    { id: 'self', name: 'Aditya', pan: 'ABCDE1234F', hue: 188 },
+    { id: 'spouse', name: 'Priya', pan: 'WXYZP9876K', hue: 315 },
+    { id: 'joint', name: 'Joint', pan: '', hue: 152 },
+  ];
+
+  // Legacy untagged entry defaults to primary holder (inferred: true) without mutating entry
+  const legacyItem = { id: 'b1', nickname: 'Salary', balance: 100000 };
+  const resolvedLegacy = resolveHolder(legacyItem, holders);
+  assert.equal(resolvedLegacy.id, 'self');
+  assert.equal(resolvedLegacy.pan, 'ABCDE1234F');
+  assert.equal(resolvedLegacy.inferred, true);
+
+  const wifeItem = { id: 'b2', nickname: 'Wife Savings', holderId: 'spouse', balance: 250000 };
+  const resolvedWife = resolveHolder(wifeItem, holders);
+  assert.equal(resolvedWife.id, 'spouse');
+  assert.equal(resolvedWife.name, 'Priya');
+  assert.equal(resolvedWife.pan, 'WXYZP9876K');
+  assert.equal(resolvedWife.inferred, false);
+
+  const v = emptyVault();
+  v.settings.holders = holders;
+  v.items.banking = [legacyItem, wifeItem];
+  v.items.mutual = [{ id: 'm1', title: 'Wife Index Fund', holderId: 'spouse', valuation: 150000 }];
+
+  // All (Family) vs Self vs Wife net worth
+  assert.equal(computeNetWorth(filterVaultByHolder(v, 'all')).assets, 500000);
+  assert.equal(computeNetWorth(filterVaultByHolder(v, 'self')).assets, 100000);
+  assert.equal(computeNetWorth(filterVaultByHolder(v, 'spouse')).assets, 400000);
+
+  // CSV import with Holder PAN automatically links to Wife's profile
+  const mfMod = MODULES.find((m) => m.id === 'mutual');
+  const csv = 'Scheme Name,Units,Current Value,PAN\n"SBI Nifty 50",100,25000,wxyzp9876k';
+  const rows = parseCsv(csv);
+  const map = autoMapColumns(rows[0], mfMod);
+  const plan = buildImportPlan(rows, 0, map, mfMod, [], holders);
+  assert.equal(plan[0].status, 'new');
+  assert.equal(plan[0].patch.holderId, 'spouse');
 });

@@ -45,6 +45,7 @@ async function persistVault(profile, key, data, forceSnapshot = false) {
 
 const hydrate = (v) => {
   const base = emptyVault();
+  const savedHolders = Array.isArray(v.settings?.holders) && v.settings.holders.length > 0 ? v.settings.holders : base.settings.holders;
   return {
     ...base,
     ...v,
@@ -52,7 +53,7 @@ const hydrate = (v) => {
       ...(v.items || {}),
       ...Object.fromEntries(MODULES.map((m) => [m.id, v.items?.[m.id] || []])),
     },
-    settings: { ...base.settings, ...(v.settings || {}) },
+    settings: { ...base.settings, ...(v.settings || {}), holders: savedHolders },
   };
 };
 

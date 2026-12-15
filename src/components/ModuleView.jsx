@@ -5,9 +5,11 @@ import ItemCard from './ItemCard.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import AssistDrawer from './AssistDrawer.jsx';
 import ImportDialog from './ImportDialog.jsx';
+import HolderFilterBar from './HolderFilterBar.jsx';
 import Sensitive from './Sensitive.jsx';
 import { Modal } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
+import { resolveHolder } from '../data/schema.js';
 import { formatMoney, safeUrl, toNum } from '../lib/format.js';
 import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../lib/reorder.js';
 import { useVault } from '../state/VaultContext.jsx';
@@ -17,7 +19,7 @@ const EMPTY = [];
 
 export default function ModuleView({ module }) {
   const { vault, deleteItem, reorderItems, bulkUpsertItems } = useVault();
-  const { toast } = useUI();
+  const { toast, holderFilter } = useUI();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null); // {item|null}
   const [confirm, setConfirm] = useState(null);
@@ -30,12 +32,18 @@ export default function ModuleView({ module }) {
   const dragCleanupRef = useRef(null);
 
   const items = vault.items[module.id] ?? EMPTY;
+  const holders = vault.settings?.holders;
+  const activeHolder = holderFilter === 'all' || (holders || []).some((h) => h.id === holderFilter) ? holderFilter : 'all';
+  const holderScopedItems = useMemo(
+    () => (activeHolder === 'all' ? items : items.filter((it) => resolveHolder(it, holders).id === activeHolder)),
+    [activeHolder, items, holders],
+  );
   const hasBranches = Array.isArray(module.branches) && module.branches.length > 0 && typeof module.branchOf === 'function';
   const branchKey = useMemo(() => module.fields.find((f) => f.type === 'segmented')?.key, [module]);
   const branchStats = useMemo(() => {
     if (!hasBranches) return null;
     const stats = Object.fromEntries(module.branches.map((b) => [b.id, { count: 0, total: 0 }]));
-    for (const it of items) {
+    for (const it of holderScopedItems) {
       const bid = module.branchOf(it);
       if (stats[bid]) {
         stats[bid].count += 1;
@@ -43,14 +51,15 @@ export default function ModuleView({ module }) {
       }
     }
     return stats;
-  }, [hasBranches, items, module]);
+  }, [hasBranches, holderScopedItems, module]);
 
   const branchItems = useMemo(
-    () => (hasBranches && branch !== 'all' ? items.filter((it) => module.branchOf(it) === branch) : items),
-    [hasBranches, branch, items, module],
+    () => (hasBranches && branch !== 'all' ? holderScopedItems.filter((it) => module.branchOf(it) === branch) : holderScopedItems),
+    [hasBranches, branch, holderScopedItems, module],
   );
   const total = branchItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
-  const allTotal = items.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
+  const allTotal = holderScopedItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
+  const isSubsetView = activeHolder !== 'all' || (hasBranches && branch !== 'all');
   const canReorder = branchItems.length > 1 && !query.trim();
   const activeReorderMode = reorderMode && canReorder;
 
@@ -59,12 +68,13 @@ export default function ModuleView({ module }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return branchItems;
-    return branchItems.filter((it) =>
-      [it[module.titleKey], it[module.subtitleKey], it.institution, it.service, it.userId, it.portalNickname, it.portalUrl, it.recovery, it.notes].some((v) =>
+    return branchItems.filter((it) => {
+      const h = resolveHolder(it, holders);
+      return [it[module.titleKey], it[module.subtitleKey], it.institution, it.service, it.userId, it.portalNickname, it.portalUrl, it.recovery, it.notes, h.name, h.pan].some((v) =>
         String(v || '').toLowerCase().includes(q),
-      ),
-    );
-  }, [branchItems, query, module]);
+      );
+    });
+  }, [branchItems, query, module, holders]);
 
   const displayItems = useMemo(
     () => (dragOrder ? reorderByIds(branchItems, dragOrder) : filtered),
@@ -73,14 +83,14 @@ export default function ModuleView({ module }) {
 
   const commitOrder = useCallback(
     (orderedVisibleIds) => {
-      if (hasBranches && branch !== 'all') {
+      if (isSubsetView) {
         const mergedFull = reorderSubsetByIds(items, orderedVisibleIds).map((it) => it.id);
         reorderItems(module.id, mergedFull);
       } else {
         reorderItems(module.id, orderedVisibleIds);
       }
     },
-    [hasBranches, branch, items, module.id, reorderItems],
+    [isSubsetView, items, module.id, reorderItems],
   );
 
   const moveCard = useCallback(
@@ -226,6 +236,8 @@ export default function ModuleView({ module }) {
         </div>
       </div>
 
+      <HolderFilterBar />
+
       {hasBranches && (
         <div className="branch-tabs" role="tablist" aria-label={`${module.short} categories`}>
           <button
@@ -236,7 +248,7 @@ export default function ModuleView({ module }) {
             onClick={() => setBranch('all')}
             id="branch-all"
           >
-            <span className="branch-tab-name">All {module.isNonFinancial ? 'Accounts' : 'Assets'} <em>{items.length}</em></span>
+            <span className="branch-tab-name">All {module.isNonFinancial ? 'Accounts' : 'Assets'} <em>{holderScopedItems.length}</em></span>
             {!module.isNonFinancial && <small><Sensitive>{formatMoney(allTotal, vault.settings.currency)}</Sensitive></small>}
           </button>
           {module.branches.map((b) => {
@@ -311,10 +323,13 @@ export default function ModuleView({ module }) {
 
       {editing && (
         <ItemSheet
-          key={editing.item?.id || `new-${branch}`}
+          key={editing.item?.id || `new-${branch}-${activeHolder}`}
           module={module}
           item={editing.item}
-          initialDraft={hasBranches && branch !== 'all' && branchKey ? { [branchKey]: branch } : undefined}
+          initialDraft={{
+            ...(activeHolder !== 'all' ? { holderId: activeHolder } : {}),
+            ...(hasBranches && branch !== 'all' && branchKey ? { [branchKey]: branch } : {}),
+          }}
           onClose={() => setEditing(null)}
         />
       )}
@@ -326,6 +341,7 @@ export default function ModuleView({ module }) {
           module={module}
           existingItems={items}
           currency={vault.settings.currency}
+          holders={vault.settings?.holders}
           onClose={() => setImportOpen(false)}
           onApply={(nextList, stats) => {
             bulkUpsertItems(module.id, nextList);

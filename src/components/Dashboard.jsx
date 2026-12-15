@@ -1,12 +1,14 @@
 import { motion } from 'framer-motion';
 import { AlertTriangle, CalendarClock, CheckCircle2, Flame, TrendingDown, TrendingUp } from 'lucide-react';
 import Sensitive from './Sensitive.jsx';
+import HolderFilterBar from './HolderFilterBar.jsx';
 import { CountUp, DonutChart } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { MODULES, MODULE_MAP } from '../data/schema.js';
-import { computeNetWorth, diversification, generateInsights } from '../lib/analytics.js';
+import { computeNetWorth, diversification, filterVaultByHolder, generateInsights } from '../lib/analytics.js';
 import { formatMoney, formatPct } from '../lib/format.js';
 import { useVault } from '../state/VaultContext.jsx';
+import { useUI } from '../state/UIContext.jsx';
 
 export const CLASS_COLORS = [
   'hsl(188 90% 52%)',
@@ -153,10 +155,14 @@ function DiversificationCard({ data, currency }) {
 
 export default function Dashboard({ onNavigate }) {
   const { vault } = useVault();
+  const { holderFilter } = useUI();
   const currency = vault.settings.currency;
-  const nw = computeNetWorth(vault);
-  const insights = generateInsights(vault);
-  const div = diversification(vault);
+  const holders = vault.settings?.holders || [];
+  const activeHolder = holderFilter === 'all' || holders.some((h) => h.id === holderFilter) ? holderFilter : 'all';
+  const scopedVault = filterVaultByHolder(vault, activeHolder);
+  const nw = computeNetWorth(scopedVault);
+  const insights = generateInsights(scopedVault);
+  const div = diversification(scopedVault);
 
   return (
     <motion.div className="dashboard" variants={container} initial="hidden" animate="show">
@@ -164,6 +170,7 @@ export default function Dashboard({ onNavigate }) {
         <h1>Dashboard</h1>
         <p>Your complete wealth picture – computed locally, never uploaded.</p>
       </div>
+      <HolderFilterBar onManage={() => onNavigate('settings')} />
       <div className="dash-grid">
         <NetWorthCard nw={nw} currency={currency} />
         <InsightsCard insights={insights} currency={currency} onOpen={onNavigate} />
@@ -193,7 +200,7 @@ export default function Dashboard({ onNavigate }) {
       <motion.h2 variants={rise} className="section-h">Personal Vault · Separate from Portfolio</motion.h2>
       <div className="personal-vault-row">
         {MODULES.filter((m) => m.isNonFinancial).map((m) => {
-          const count = (vault.items[m.id] || []).length;
+          const count = (scopedVault.items[m.id] || []).length;
           return (
             <motion.button key={m.id} variants={rise} whileHover={{ y: -4, scale: 1.01 }} whileTap={{ scale: 0.98 }} className="vault-shortcut card" style={{ '--hue': m.hue }} onClick={() => onNavigate(m.id)} id={`tile-${m.id}`}>
               <span className="chip"><ModuleIcon name={m.icon} size={20} /></span>

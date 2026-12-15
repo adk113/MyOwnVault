@@ -1,4 +1,4 @@
-import { FIXED_ASSET_CATEGORIES, LIQUID_ASSET_CATEGORIES, SECRET_TYPES, assetGroupOf, newId } from '../data/schema.js';
+import { DEFAULT_HOLDERS, FIXED_ASSET_CATEGORIES, LIQUID_ASSET_CATEGORIES, SECRET_TYPES, assetGroupOf, newId, resolveHolder } from '../data/schema.js';
 import { matchInstitution } from '../data/institutions.js';
 import { parseDateInput } from './dates.js';
 import { safeUrl } from './format.js';
@@ -32,8 +32,11 @@ export function parseImportNumber(raw) {
 /** Fields allowed for spreadsheet upload (intentionally excludes passwords, PINs, CVVs, TOTP & card numbers). */
 export function getImportableFields(module) {
   const base = module.fields
-    .filter((f) => !f.virtual && f.type !== 'file' && !SECRET_TYPES.has(f.type))
-    .map((f) => ({ ...f }));
+    .filter((f) => !f.virtual && f.type !== 'file' && f.type !== 'holder' && (!SECRET_TYPES.has(f.type) || f.key === 'holderPan'))
+    .map((f) => ({
+      ...f,
+      label: f.key === 'holderName' ? 'Holding Person Name' : f.key === 'holderPan' ? 'Holder PAN Card' : f.label,
+    }));
 
   // Add convenient broker-export helper columns where commonly found in Excel/CSV statements
   if (module.id === 'mutual') {
@@ -133,6 +136,8 @@ const FIELD_SYNONYMS = {
   estValue: ['estimated value', 'realizable value', 'current value', 'market value', 'estimated realizable value'],
   portalNickname: ['portal nickname', 'portal name'],
   portalUrl: ['portal url', 'url', 'website', 'link', 'login url', 'amc portal link'],
+  holderName: ['holder', 'holder name', 'holding person', 'investor', 'investor name', 'owner', 'account holder', 'member', 'first holder'],
+  holderPan: ['pan', 'pan card', 'pan no', 'pan number', 'holder pan', 'investor pan', 'tax id'],
   notes: ['notes', 'additional notes', 'remarks', 'comments', 'comment', 'memo'],
 };
 
@@ -280,7 +285,7 @@ function matchExistingItem(module, patch, existingItems) {
 }
 
 /** Convert a raw spreadsheet row into a sanitized partial patch for `module`. */
-export function parseRowToPatch(rowValues, mapping, module) {
+export function parseRowToPatch(rowValues, mapping, module, holders = DEFAULT_HOLDERS) {
   const fields = getImportableFields(module);
   const fieldMap = Object.fromEntries(fields.map((f) => [f.key, f]));
   const rawPatch = {};
@@ -310,7 +315,19 @@ export function parseRowToPatch(rowValues, mapping, module) {
       const opts = typeof f.options === 'function' ? [...FIXED_ASSET_CATEGORIES, ...LIQUID_ASSET_CATEGORIES] : f.options;
       rawPatch[key] = coerceOption(str, opts);
     } else {
-      rawPatch[key] = str;
+      rawPatch[key] = key === 'holderPan' ? str.toUpperCase().replace(/[^A-Z0-9-]/g, '') : str;
+    }
+  }
+
+  // Link imported holderName / holderPan to an existing family holder profile if it matches
+  if (rawPatch.holderName || rawPatch.holderPan) {
+    const resolved = resolveHolder(rawPatch, holders);
+    if (!resolved.inferred && resolved.id !== 'custom') {
+      rawPatch.holderId = resolved.id;
+      if (normKey(rawPatch.holderName) === normKey(resolved.name)) delete rawPatch.holderName;
+      if (resolved.pan && normKey(rawPatch.holderPan) === normKey(resolved.pan)) delete rawPatch.holderPan;
+    } else if (resolved.id === 'custom') {
+      rawPatch.holderId = 'custom';
     }
   }
 
@@ -371,7 +388,7 @@ export function parseRowToPatch(rowValues, mapping, module) {
  * Build a non-destructive preview plan comparing parsed rows against existing module items.
  * Returns rows with status: 'new' | 'update' | 'same' | 'skip'.
  */
-export function buildImportPlan(rows, headerRowIndex, mapping, module, existingItems = []) {
+export function buildImportPlan(rows, headerRowIndex, mapping, module, existingItems = [], holders = DEFAULT_HOLDERS) {
   const dataRows = rows.slice(headerRowIndex + 1);
   const fieldByKey = Object.fromEntries(module.fields.map((f) => [f.key, f]));
   const plan = [];
@@ -379,7 +396,7 @@ export function buildImportPlan(rows, headerRowIndex, mapping, module, existingI
   for (let i = 0; i < dataRows.length; i++) {
     const values = dataRows[i] || [];
     if (!values.some((v) => String(v || '').trim() !== '')) continue;
-    const patch = parseRowToPatch(values, mapping, module);
+    const patch = parseRowToPatch(values, mapping, module, holders);
     const titleVal = patch[module.titleKey];
 
     // Skip footer summary rows like "Total" / "Grand Total"

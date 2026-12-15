@@ -1,8 +1,20 @@
-import { ASSET_CLASSES, MODULES, assetGroupOf } from '../data/schema.js';
+import { ASSET_CLASSES, MODULES, assetGroupOf, resolveHolder } from '../data/schema.js';
 import { toNum } from './format.js';
 import { daysUntil } from './dates.js';
 
 const sum = (list, key) => list.reduce((a, it) => a + toNum(it[key]), 0);
+
+/** Return a filtered view of `vault` for a single family holder (or full vault when 'all'). */
+export function filterVaultByHolder(vault, holderId) {
+  if (!vault || !holderId || holderId === 'all') return vault;
+  const holders = vault.settings?.holders;
+  const items = {};
+  for (const m of MODULES) {
+    const list = vault.items?.[m.id] || [];
+    items[m.id] = list.filter((it) => resolveHolder(it, holders).id === holderId);
+  }
+  return { ...vault, items };
+}
 
 /** Global Net Worth Engine: (all assets incl. pension/PF) − (all debts). */
 export function computeNetWorth(vault) {
