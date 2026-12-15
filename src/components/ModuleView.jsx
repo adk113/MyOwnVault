@@ -1,23 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpDown, Check, Plus, Search, Upload } from 'lucide-react';
 import ItemCard from './ItemCard.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import AssistDrawer from './AssistDrawer.jsx';
-import ImportDialog from './ImportDialog.jsx';
 import HolderFilterBar from './HolderFilterBar.jsx';
 import Sensitive from './Sensitive.jsx';
 import { Modal } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
-import { resolveHolder } from '../data/schema.js';
+import { itemInvestedValue, resolveHolder } from '../data/schema.js';
 import { formatMoney, safeUrl, toNum } from '../lib/format.js';
 import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../lib/reorder.js';
 import { useVault } from '../state/VaultContext.jsx';
 import { useUI } from '../state/UIContext.jsx';
 
+const ImportDialog = lazy(() => import('./ImportDialog.jsx'));
 const EMPTY = [];
 
-export default function ModuleView({ module }) {
+export default function ModuleView({ module, focusItemId, onClearFocus }) {
   const { vault, deleteItem, reorderItems, bulkUpsertItems } = useVault();
   const { toast, holderFilter } = useUI();
   const [query, setQuery] = useState('');
@@ -59,11 +59,44 @@ export default function ModuleView({ module }) {
   );
   const total = branchItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
   const allTotal = holderScopedItems.reduce((a, it) => a + toNum(it[module.valueKey]), 0);
+  const totalInvested = useMemo(() => {
+    if (module.id !== 'mutual' && module.id !== 'equities') return null;
+    let sumInv = 0;
+    let countInv = 0;
+    for (const it of branchItems) {
+      const inv = itemInvestedValue(module.id, it);
+      if (inv !== null) {
+        sumInv += inv;
+        countInv++;
+      }
+    }
+    return countInv > 0 ? Math.round(sumInv * 100) / 100 : null;
+  }, [module.id, branchItems]);
+  const totalPnl = totalInvested !== null ? total - totalInvested : null;
+  const totalPnlPct = totalPnl !== null && totalInvested > 0 ? (totalPnl / totalInvested) * 100 : null;
   const isSubsetView = activeHolder !== 'all' || (hasBranches && branch !== 'all');
   const canReorder = branchItems.length > 1 && !query.trim();
   const activeReorderMode = reorderMode && canReorder;
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
+
+  useEffect(() => {
+    if (!focusItemId) return undefined;
+    const t = setTimeout(() => {
+      const el = document.querySelector(`[data-card-id="${focusItemId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('is-focused');
+        setTimeout(() => {
+          el.classList.remove('is-focused');
+          onClearFocus?.();
+        }, 2000);
+      } else {
+        onClearFocus?.();
+      }
+    }, 180);
+    return () => clearTimeout(t);
+  }, [focusItemId, onClearFocus]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -197,6 +230,18 @@ export default function ModuleView({ module }) {
               <>
                 {branchItems.length} {branchItems.length === 1 ? 'entry' : 'entries'} ·{' '}
                 <b><Sensitive>{formatMoney(total, vault.settings.currency)}</Sensitive></b> {module.isLiability ? 'owed' : 'total value'}
+                {totalInvested !== null && (
+                  <>
+                    {' '}· Invested <b><Sensitive>{formatMoney(totalInvested, vault.settings.currency)}</Sensitive></b>{' '}
+                    <span className={`pnl-pill ${totalPnl >= 0 ? 'is-gain' : 'is-loss'}`}>
+                      <Sensitive mask="••••">
+                        {totalPnl >= 0 ? '+' : '−'}
+                        {formatMoney(Math.abs(totalPnl), vault.settings.currency, { decimals: Math.abs(totalPnl) % 1 ? 2 : 0 })}
+                        {totalPnlPct !== null ? ` (${totalPnl >= 0 ? '+' : '−'}${Math.abs(totalPnlPct).toFixed(1)}%)` : ''}
+                      </Sensitive>
+                    </span>
+                  </>
+                )}
               </>
             )}
           </p>
@@ -336,22 +381,24 @@ export default function ModuleView({ module }) {
       <AssistDrawer module={module} item={assist} onClose={() => setAssist(null)} />
 
       {importOpen && (
-        <ImportDialog
-          open
-          module={module}
-          existingItems={items}
-          currency={vault.settings.currency}
-          holders={vault.settings?.holders}
-          onClose={() => setImportOpen(false)}
-          onApply={(nextList, stats) => {
-            bulkUpsertItems(module.id, nextList);
-            setImportOpen(false);
-            const parts = [];
-            if (stats.added > 0) parts.push(`${stats.added} added`);
-            if (stats.updated > 0) parts.push(`${stats.updated} updated`);
-            toast(`Import complete · ${parts.join(', ')}`);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ImportDialog
+            open
+            module={module}
+            existingItems={items}
+            currency={vault.settings.currency}
+            holders={vault.settings?.holders}
+            onClose={() => setImportOpen(false)}
+            onApply={(nextList, stats) => {
+              bulkUpsertItems(module.id, nextList);
+              setImportOpen(false);
+              const parts = [];
+              if (stats.added > 0) parts.push(`${stats.added} added`);
+              if (stats.updated > 0) parts.push(`${stats.updated} updated`);
+              toast(`Import complete · ${parts.join(', ')}`);
+            }}
+          />
+        </Suspense>
       )}
 
       <Modal

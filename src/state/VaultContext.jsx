@@ -345,7 +345,19 @@ export function VaultProvider({ children }) {
     [commit],
   );
 
-  const exportBackup = useCallback((passphrase) => buildBackupFile(vaultRef.current, passphrase), []);
+  const exportBackup = useCallback(
+    async (passphrase) => {
+      const now = Date.now();
+      const snapshot = {
+        ...vaultRef.current,
+        settings: { ...vaultRef.current.settings, lastBackupAt: now },
+      };
+      const file = await buildBackupFile(snapshot, passphrase);
+      commit(snapshot);
+      return file;
+    },
+    [commit],
+  );
 
   const previewImport = useCallback(async (text, passphrase) => {
     const incoming = await readBackupFile(text, passphrase);

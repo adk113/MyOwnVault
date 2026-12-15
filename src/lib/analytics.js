@@ -122,3 +122,31 @@ export function generateInsights(vault, now = new Date()) {
   out.sort((a, b) => (a.kind === b.kind ? (a.days ?? 0) - (b.days ?? 0) || (b.apr ?? 0) - (a.apr ?? 0) : a.kind === 'due' ? -1 : 1));
   return out;
 }
+
+const BACKUP_WARN_DAYS = 14;
+
+/** Evaluate backup health for local-first safety nudges. */
+export function getBackupHealth(vault, now = Date.now()) {
+  const totalEntries = MODULES.reduce((sumCount, m) => sumCount + (vault?.items?.[m.id]?.length || 0), 0);
+  const lastBackupAt = vault?.settings?.lastBackupAt || null;
+  if (!lastBackupAt) {
+    return {
+      totalEntries,
+      lastBackupAt: null,
+      daysSince: null,
+      needsBackup: totalEntries > 0,
+      status: totalEntries > 0 ? 'never' : 'empty',
+    };
+  }
+  const daysSince = Math.max(0, Math.floor((now - lastBackupAt) / 86_400_000));
+  const changedSince = (vault?.updatedAt || 0) - lastBackupAt > 5_000;
+  const needsBackup = totalEntries > 0 && daysSince >= BACKUP_WARN_DAYS && changedSince;
+  return {
+    totalEntries,
+    lastBackupAt,
+    daysSince,
+    changedSince,
+    needsBackup,
+    status: needsBackup ? 'stale' : 'ok',
+  };
+}

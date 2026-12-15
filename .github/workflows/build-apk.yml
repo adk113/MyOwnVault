@@ -36,16 +36,31 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Build Android Debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Prepare APK binary
+      - name: Build Android APK (Signed Release if keystore secret is configured, else Debug)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ 10 + github.run_number }}
+          ANDROID_VERSION_NAME: 1.${{ github.run_number }}
         run: |
           mkdir -p build-output
-          cp android/app/build/outputs/apk/debug/app-debug.apk build-output/MyOwnVault.apk
+          cd android
+          chmod +x gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "Building persistently signed Release APK (versionCode=$ANDROID_VERSION_CODE)..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            export ANDROID_KEYSTORE_PATH="$(pwd)/app/release.keystore"
+            export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            ./gradlew assembleRelease --stacktrace
+            rm -f app/release.keystore
+            cp app/build/outputs/apk/release/app-release.apk ../build-output/MyOwnVault.apk
+          else
+            echo "No persistent ANDROID_KEYSTORE_BASE64 secret found; falling back to Debug APK (versionCode=$ANDROID_VERSION_CODE)."
+            ./gradlew assembleDebug --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk ../build-output/MyOwnVault.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { KDF_ITERATIONS, decryptJSON, deriveQuestionsSecret, encryptJSON, newDataKey, passphraseDecrypt, passphraseEncrypt, rawToKey, unwrapRaw, wrapRaw } from '../src/crypto/vaultCrypto.js';
 import { generateTotp, isValidTotpSecret } from '../src/crypto/totp.js';
 import { daysUntil, fromISO, parseDateInput } from '../src/lib/dates.js';
-import { computeNetWorth, diversification, filterVaultByHolder, generateInsights } from '../src/lib/analytics.js';
+import { computeNetWorth, diversification, filterVaultByHolder, generateInsights, getBackupHealth } from '../src/lib/analytics.js';
 import { applyMerge, diffVaults } from '../src/lib/backup.js';
-import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode, resolveHolder } from '../src/data/schema.js';
+import { MODULES, assetGroupOf, emptyVault, equityInvestedValue, equityTrackingMode, itemInvestedValue, mutualInvestedValue, resolveHolder } from '../src/data/schema.js';
+import { searchVault } from '../src/lib/search.js';
+import { buildEmergencyReport, renderEmergencyReportHtml } from '../src/lib/emergencyReport.js';
 import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
@@ -535,4 +537,100 @@ test('Family Holder profiles & PAN filter Dashboard/categories cleanly and link 
   const plan = buildImportPlan(rows, 0, map, mfMod, [], holders);
   assert.equal(plan[0].status, 'new');
   assert.equal(plan[0].patch.holderId, 'spouse');
+});
+
+test('Mutual Fund P&L, Backup Health, Global Search, and Redacted Emergency Summary', () => {
+  // Mutual fund invested value
+  assert.equal(mutualInvestedValue({ units: 250.5, avgCost: 60 }), 15030);
+  assert.equal(itemInvestedValue('mutual', { units: 100, avgCost: 50 }), 5000);
+
+  // Backup health states
+  const now = Date.UTC(2026, 11, 15);
+  const v = emptyVault();
+  assert.equal(getBackupHealth(v, now).status, 'empty');
+  assert.equal(getBackupHealth(v, now).needsBackup, false);
+
+  v.settings.holders = [
+    { id: 'self', name: 'Aditya', pan: 'ABCDE1234F', hue: 188 },
+    { id: 'spouse', name: 'Priya', pan: 'WXYZP9876K', hue: 315 },
+  ];
+  v.items.banking = [
+    {
+      id: 'bk1',
+      nickname: 'Primary Salary',
+      institution: 'HDFC Bank',
+      accountNumber: '50100234567891',
+      userId: 'aditya_net',
+      password: 'TopSecretBankPassword99!',
+      atmPin: '7391',
+      debitCardNumber: '4111222233334444',
+      debitCardCvv: '777',
+      balance: 200000,
+      support: '1800-1600',
+      notes: 'Safe key in locker <script>alert(1)</script>',
+    },
+  ];
+  v.items.insurance = [
+    {
+      id: 'ins1',
+      holderId: 'spouse',
+      policyName: 'Term Life 1Cr',
+      provider: 'HDFC Life',
+      policyNumber: 'POL-88776655',
+      sumAssured: 10000000,
+      nominee: 'Aditya',
+      support: '1800-266-9777',
+    },
+  ];
+  v.items.credentials = [
+    {
+      id: 'cr1',
+      credGroup: 'govt',
+      title: 'DigiLocker',
+      service: 'DigiLocker',
+      userId: '9876543210',
+      password: 'UltraSecretDigiPassword!',
+      pin: '808182',
+    },
+  ];
+
+  // Never backed up -> needsBackup true
+  assert.equal(getBackupHealth(v, now).status, 'never');
+  assert.equal(getBackupHealth(v, now).needsBackup, true);
+
+  // Recent backup -> ok
+  v.settings.lastBackupAt = now - 2 * 86_400_000;
+  v.updatedAt = now - 1 * 86_400_000;
+  assert.equal(getBackupHealth(v, now).status, 'ok');
+  assert.equal(getBackupHealth(v, now).needsBackup, false);
+
+  // Stale backup (>14 days) with newer edits -> stale
+  v.settings.lastBackupAt = now - 20 * 86_400_000;
+  v.updatedAt = now - 1 * 86_400_000;
+  assert.equal(getBackupHealth(v, now).status, 'stale');
+  assert.equal(getBackupHealth(v, now).needsBackup, true);
+
+  // Global search finds across categories and never leaks raw passwords/PINs
+  assert.ok(searchVault(v, 'DigiLocker').some((r) => r.module.id === 'credentials'));
+  assert.ok(searchVault(v, 'Priya').some((r) => r.module.id === 'insurance'));
+  assert.ok(searchVault(v, 'POL-88776655').some((r) => r.module.id === 'insurance'));
+  assert.equal(searchVault(v, 'TopSecretBankPassword99!').length, 0);
+  assert.equal(searchVault(v, 'UltraSecretDigiPassword!').length, 0);
+  assert.equal(searchVault(v, '7391').length, 0);
+  assert.equal(searchVault(v, '808182').length, 0);
+
+  // Redacted Emergency Summary strips all secrets & Logins, masks account number, escapes HTML
+  const report = buildEmergencyReport(v, { holderId: 'all', includeAmounts: true, maskAccountIds: true, generatedAt: now });
+  const html = renderEmergencyReportHtml(report);
+  assert.ok(html.includes('Primary Salary'));
+  assert.ok(html.includes('••••7891'));
+  assert.ok(html.includes('POL-88776655'));
+  assert.ok(html.includes('1800-266-9777'));
+  assert.ok(!html.includes('50100234567891'));
+  assert.ok(!html.includes('TopSecretBankPassword99!'));
+  assert.ok(!html.includes('UltraSecretDigiPassword!'));
+  assert.ok(!html.includes('4111222233334444'));
+  assert.ok(!html.includes('808182'));
+  assert.ok(!html.includes('DigiLocker'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
 });

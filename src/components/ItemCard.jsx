@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, CalendarClock, ChevronDown, Download
 import Sensitive from './Sensitive.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { ModuleIcon } from './Icons.jsx';
-import { equityInvestedValue, isBadgeType, resolveHolder } from '../data/schema.js';
+import { isBadgeType, itemInvestedValue, resolveHolder } from '../data/schema.js';
 import { formatMoney, hostOf, safeUrl, toNum } from '../lib/format.js';
 import { daysUntil, prettyDate, displayDate } from '../lib/dates.js';
 import { useVault } from '../state/VaultContext.jsx';
@@ -80,7 +80,7 @@ export default function ItemCard({
   const holder = resolveHolder(item, vault.settings?.holders);
   const showHolderFlag = !holder.inferred;
   const util = module.id === 'credit' && toNum(item.creditLimit) > 0 ? Math.min(100, (toNum(item.outstanding) / toNum(item.creditLimit)) * 100) : null;
-  const invested = module.id === 'equities' ? equityInvestedValue(item) : null;
+  const invested = itemInvestedValue(module.id, item);
   const hasValuation = item.valuation !== undefined && item.valuation !== '' && item.valuation !== null;
   const pnl = invested !== null && hasValuation ? toNum(item.valuation) - invested : null;
   const pnlPct = pnl !== null && invested > 0 ? (pnl / invested) * 100 : null;

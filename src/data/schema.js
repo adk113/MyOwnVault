@@ -128,6 +128,20 @@ export function equityInvestedValue(item) {
   return null;
 }
 
+export function mutualInvestedValue(item) {
+  if (!item) return null;
+  const units = Number(item.units);
+  const avg = Number(item.avgCost);
+  if (units > 0 && avg > 0) return Math.round(units * avg * 100) / 100;
+  return null;
+}
+
+export function itemInvestedValue(moduleId, item) {
+  if (moduleId === 'equities') return equityInvestedValue(item);
+  if (moduleId === 'mutual') return mutualInvestedValue(item);
+  return null;
+}
+
 export const MODULES = [
   {
     id: 'banking',

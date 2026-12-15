@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Eye, EyeOff, Lock, LayoutDashboard, Settings as SettingsIcon, ShieldCheck, Timer } from 'lucide-react';
+import { Eye, EyeOff, Lock, LayoutDashboard, Search, Settings as SettingsIcon, ShieldCheck, Timer } from 'lucide-react';
 import AuthScreen from './components/AuthScreen.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import ModuleView from './components/ModuleView.jsx';
@@ -10,6 +10,8 @@ import { ClipboardPill, ThemeSlider, Toasts } from './components/ui.jsx';
 import { MODULES, MODULE_MAP } from './data/schema.js';
 import { useVault } from './state/VaultContext.jsx';
 import { useUI } from './state/UIContext.jsx';
+
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal.jsx'));
 
 const IDLE_MS = 5 * 60 * 1000; // global inactivity timeout
 const ACTIVITY = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel', 'scroll', 'pointerdown'];
@@ -46,15 +48,34 @@ function AutoLock() {
 
 function Shell() {
   const { vault, lock } = useVault();
-  const { masked, toggleMasked, setMasked } = useUI();
+  const { masked, toggleMasked, setMasked, setHolderFilter } = useUI();
   const [view, setView] = useState('dashboard');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [focusItemId, setFocusItemId] = useState(null);
   const scroller = useRef(null);
 
   useEffect(() => () => setMasked(true), [setMasked]); // re-arm the privacy blur on every lock
 
-  const go = (v) => {
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const go = (v, itemId = null) => {
     setView(v);
-    scroller.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    setFocusItemId(itemId);
+    if (!itemId) scroller.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const onSelectSearch = (moduleId, itemId) => {
+    setHolderFilter('all'); // ensure the matched tile is visible
+    go(moduleId, itemId);
   };
 
   const portfolioNav = [
@@ -110,6 +131,18 @@ function Shell() {
         <header className="topbar">
           <div className="topbar-title">{view === 'dashboard' ? 'Overview' : view === 'settings' ? 'Settings' : MODULE_MAP[view].label}</div>
           <div className="topbar-tools">
+            <button
+              type="button"
+              className="topbar-search"
+              onClick={() => setSearchOpen(true)}
+              id="open-global-search"
+              aria-label="Search across entire vault"
+              title="Search vault (⌘K / Ctrl+K)"
+            >
+              <Search size={15} />
+              <span className="topbar-search-label">Search vault…</span>
+              <kbd>⌘K</kbd>
+            </button>
             <AutoLock />
             <motion.button className={`privacy-btn ${masked ? 'is-masked' : ''}`} whileTap={{ scale: 0.92 }} onClick={toggleMasked} aria-pressed={!masked} id="privacy-toggle" title={masked ? 'Reveal balances and credentials' : 'Blur balances and credentials'}>
               <AnimatePresence mode="wait" initial={false}>
@@ -126,11 +159,22 @@ function Shell() {
         <main className="content" ref={scroller}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={view} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
-              {view === 'dashboard' ? <Dashboard onNavigate={go} /> : view === 'settings' ? <Settings /> : <ModuleView module={MODULE_MAP[view]} />}
+              {view === 'dashboard' ? (
+                <Dashboard onNavigate={go} />
+              ) : view === 'settings' ? (
+                <Settings />
+              ) : (
+                <ModuleView module={MODULE_MAP[view]} focusItemId={focusItemId} onClearFocus={() => setFocusItemId(null)} />
+              )}
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <GlobalSearchModal open onClose={() => setSearchOpen(false)} onSelect={onSelectSearch} />
+        </Suspense>
+      )}
     </div>
   );
 }

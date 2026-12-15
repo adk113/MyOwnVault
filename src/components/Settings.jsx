@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  DatabaseBackup, Download, Fingerprint, History, KeyRound, Palette, Plus, QrCode, RotateCcw, ShieldAlert, Siren, Smartphone, Timer, Trash2, Upload, Users, Loader2,
+  DatabaseBackup, Download, FileText, Fingerprint, History, KeyRound, Palette, Plus, QrCode, RotateCcw, ShieldAlert, Siren, Smartphone, Timer, Trash2, Upload, Users, Loader2,
 } from 'lucide-react';
 import { Modal, ThemeSlider } from './ui.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import MergeDialog from './MergeDialog.jsx';
 import SecretBadge from './SecretBadge.jsx';
 import { DEFAULT_HOLDERS, HOLDER_HUES, newId } from '../data/schema.js';
+import { getBackupHealth } from '../lib/analytics.js';
 import { CURRENCIES } from '../lib/format.js';
+
+const EmergencyReportDialog = lazy(() => import('./EmergencyReportDialog.jsx'));
 import { downloadText } from '../lib/backup.js';
 import { MAX_PASSWORD, MIN_PASSWORD, scorePassword } from '../lib/password.js';
 import { useVault } from '../state/VaultContext.jsx';
@@ -87,10 +90,12 @@ export default function Settings() {
   const { vault, isDecoy, flags } = v;
   const { toast, theme } = useUI();
   const [dlg, setDlg] = useState(null); // 'pw' | 'duress' | 'bio' | 'export' | 'import' | 'erase'
+  const [reportOpen, setReportOpen] = useState(false);
   const [snaps, setSnaps] = useState(null);
   const [importText, setImportText] = useState('');
   const [merge, setMerge] = useState(null);
   const fileRef = useRef(null);
+  const backupHealth = getBackupHealth(vault);
 
   const holders = vault?.settings?.holders?.length ? vault.settings.holders : DEFAULT_HOLDERS;
 
@@ -308,12 +313,27 @@ export default function Settings() {
           </Section>
 
           <Section icon={<DatabaseBackup size={18} />} title="Encrypted Backup & Smart Merge" desc="Backups use their own passphrase (PBKDF2 × 600,000 + AES-GCM-256). Importing shows row-level conflicts instead of overwriting blindly.">
+            <Row
+              title="Backup health"
+              desc={
+                backupHealth.lastBackupAt
+                  ? `Last exported on ${new Date(backupHealth.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} (${backupHealth.daysSince === 0 ? 'today' : `${backupHealth.daysSince}d ago`}).`
+                  : 'No encrypted backup exported from this device yet.'
+              }
+            >
+              <span className={`pill-static ${backupHealth.needsBackup ? 'pill-warn' : ''}`}>
+                {backupHealth.status === 'ok' ? 'Up to date' : backupHealth.status === 'never' ? 'Never backed up' : backupHealth.status === 'stale' ? `${backupHealth.daysSince}d since backup` : 'Empty vault'}
+              </span>
+            </Row>
             <Row title="Export encrypted backup" desc="Downloads a .movault file you can store anywhere.">
               <button className="btn btn-soft" onClick={() => setDlg('export')} id="export-backup"><Download size={16} /> Export</button>
             </Row>
             <Row title="Import & merge backup" desc="Choose a backup, then pick per-item which version to keep.">
               <button className="btn btn-soft" onClick={() => fileRef.current?.click()} id="import-backup"><Upload size={16} /> Import</button>
               <input ref={fileRef} type="file" accept=".movault,.json,application/json" hidden onChange={onPickFile} />
+            </Row>
+            <Row title="Family & Nominee Emergency Summary" desc="Printable redacted directory of assets, policies, nominees & helplines – all passwords, PINs, CVVs & 2FA secrets are automatically stripped.">
+              <button className="btn btn-soft" onClick={() => setReportOpen(true)} id="settings-emergency-summary"><FileText size={16} /> Preview &amp; Print</button>
             </Row>
           </Section>
 
@@ -433,6 +453,11 @@ export default function Settings() {
             toast('Backup merged');
           }}
         />
+      )}
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <EmergencyReportDialog open onClose={() => setReportOpen(false)} />
+        </Suspense>
       )}
     </motion.div>
   );

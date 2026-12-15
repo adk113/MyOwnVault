@@ -1,14 +1,17 @@
+import { Suspense, lazy, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, CalendarClock, CheckCircle2, Flame, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, DatabaseBackup, FileText, Flame, TrendingDown, TrendingUp, X } from 'lucide-react';
 import Sensitive from './Sensitive.jsx';
 import HolderFilterBar from './HolderFilterBar.jsx';
 import { CountUp, DonutChart } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
 import { MODULES, MODULE_MAP } from '../data/schema.js';
-import { computeNetWorth, diversification, filterVaultByHolder, generateInsights } from '../lib/analytics.js';
+import { computeNetWorth, diversification, filterVaultByHolder, generateInsights, getBackupHealth } from '../lib/analytics.js';
 import { formatMoney, formatPct } from '../lib/format.js';
 import { useVault } from '../state/VaultContext.jsx';
 import { useUI } from '../state/UIContext.jsx';
+
+const EmergencyReportDialog = lazy(() => import('./EmergencyReportDialog.jsx'));
 
 export const CLASS_COLORS = [
   'hsl(188 90% 52%)',
@@ -154,8 +157,10 @@ function DiversificationCard({ data, currency }) {
 }
 
 export default function Dashboard({ onNavigate }) {
-  const { vault } = useVault();
+  const { vault, isDecoy } = useVault();
   const { holderFilter } = useUI();
+  const [dismissBackup, setDismissBackup] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const currency = vault.settings.currency;
   const holders = vault.settings?.holders || [];
   const activeHolder = holderFilter === 'all' || holders.some((h) => h.id === holderFilter) ? holderFilter : 'all';
@@ -163,14 +168,44 @@ export default function Dashboard({ onNavigate }) {
   const nw = computeNetWorth(scopedVault);
   const insights = generateInsights(scopedVault);
   const div = diversification(scopedVault);
+  const backupHealth = getBackupHealth(vault);
 
   return (
     <motion.div className="dashboard" variants={container} initial="hidden" animate="show">
-      <div className="page-title">
-        <h1>Dashboard</h1>
-        <p>Your complete wealth picture – computed locally, never uploaded.</p>
+      <div className="page-title page-title-row">
+        <div>
+          <h1>Dashboard</h1>
+          <p>Your complete wealth picture – computed locally, never uploaded.</p>
+        </div>
+        {!isDecoy && (
+          <button type="button" className="btn btn-soft btn-sm" onClick={() => setReportOpen(true)} id="open-emergency-summary">
+            <FileText size={15} /> Family Summary
+          </button>
+        )}
       </div>
       <HolderFilterBar onManage={() => onNavigate('settings')} />
+      {!isDecoy && !dismissBackup && backupHealth.needsBackup && (
+        <div className="backup-banner" role="status">
+          <DatabaseBackup size={17} />
+          <div className="backup-banner-text">
+            {backupHealth.status === 'never' ? (
+              <>
+                <b>Protect your offline vault:</b> You have {backupHealth.totalEntries} {backupHealth.totalEntries === 1 ? 'entry' : 'entries'} saved only on this device. Export an encrypted backup to guard against device loss.
+              </>
+            ) : (
+              <>
+                <b>Backup reminder:</b> Last encrypted backup was {backupHealth.daysSince} days ago and you have newer changes.
+              </>
+            )}
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => onNavigate('settings')}>
+            Export Backup
+          </button>
+          <button type="button" className="mini-btn" onClick={() => setDismissBackup(true)} aria-label="Dismiss reminder">
+            <X size={15} />
+          </button>
+        </div>
+      )}
       <div className="dash-grid">
         <NetWorthCard nw={nw} currency={currency} />
         <InsightsCard insights={insights} currency={currency} onOpen={onNavigate} />
@@ -213,6 +248,11 @@ export default function Dashboard({ onNavigate }) {
           );
         })}
       </div>
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <EmergencyReportDialog open onClose={() => setReportOpen(false)} />
+        </Suspense>
+      )}
     </motion.div>
   );
 }
