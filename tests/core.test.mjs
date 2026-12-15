@@ -10,6 +10,16 @@ import { buildDecoyVault } from '../src/data/decoy.js';
 import { matchInstitution, searchInstitutions } from '../src/data/institutions.js';
 import { safeUrl } from '../src/lib/format.js';
 import { moveIdByDelta, moveIdToTarget, reorderByIds, reorderSubsetByIds } from '../src/lib/reorder.js';
+import { parseCsv, parseXlsx } from '../src/lib/spreadsheet.js';
+import {
+  applyImportPlan,
+  autoMapColumns,
+  buildImportPlan,
+  buildTemplateCsv,
+  detectHeaderRow,
+  getImportableFields,
+  parseImportNumber,
+} from '../src/lib/portfolioImport.js';
 
 test('KDF uses exactly 600,000 iterations', () => assert.equal(KDF_ITERATIONS, 600000));
 
@@ -328,4 +338,160 @@ test('Logins & PINs stays separate from Portfolio analytics and auto-fills commo
   const merged = applyMerge(v, rows);
   assert.equal(merged.items.credentials.length, 2);
   assert.equal(merged.items.banking[0].balance, 100000);
+});
+
+/** Tiny helper to assemble a real DEFLATE-compressed .xlsx ZIP buffer for testing. */
+async function makeTestXlsx(entries) {
+  const enc = new TextEncoder();
+  const localParts = [];
+  const cdParts = [];
+  let offset = 0;
+
+  for (const [name, content] of Object.entries(entries)) {
+    const nameBytes = enc.encode(name);
+    const rawBytes = enc.encode(content);
+    const cs = new CompressionStream('deflate-raw');
+    const compBuf = await new Response(new Blob([rawBytes]).stream().pipeThrough(cs)).arrayBuffer();
+    const compBytes = new Uint8Array(compBuf);
+
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 8, true); // deflate
+    lv.setUint32(18, compBytes.length, true);
+    lv.setUint32(22, rawBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lh.set(nameBytes, 30);
+    localParts.push(lh, compBytes);
+
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(10, 8, true);
+    cv.setUint32(20, compBytes.length, true);
+    cv.setUint32(24, rawBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    cdParts.push(cd);
+    offset += lh.length + compBytes.length;
+  }
+
+  const cdSize = cdParts.reduce((a, b) => a + b.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, Object.keys(entries).length, true);
+  ev.setUint16(10, Object.keys(entries).length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+
+  const total = offset + cdSize + 22;
+  const out = new Uint8Array(total);
+  let p = 0;
+  for (const part of [...localParts, ...cdParts, eocd]) {
+    out.set(part, p);
+    p += part.length;
+  }
+  return out.buffer;
+}
+
+test('portfolio upload: parses CSV + XLSX, auto-maps broker columns, and updates non-destructively', async () => {
+  assert.equal(parseImportNumber('₹1,25,000.50'), 125000.5);
+  assert.equal(parseImportNumber('(450.25)'), -450.25);
+
+  const mfMod = MODULES.find((m) => m.id === 'mutual');
+  // Simulate a real Groww/CAMS mutual fund CSV with top banner lines + Total footer row
+  const mfCsv = [
+    'Mutual Fund Holdings Statement',
+    'Generated on 15-Dec-2026',
+    'Scheme Name,AMC,Folio No.,Category,Units,Invested Amount,Current Value',
+    '"Parag Parikh Flexi Cap – Direct Growth",PPFAS Mutual Fund,1234567/89,Equity - Flexi Cap,250.5,"₹14,629.20","₹19,601.63"',
+    '"HDFC Mid-Cap Opportunities",HDFC Mutual Fund,9988776/12,Equity,100,"₹12,000","₹16,500"',
+    'Total,,,,,"₹26,629.20","₹36,101.63"',
+  ].join('\n');
+
+  const rows = parseCsv(mfCsv);
+  const headerIdx = detectHeaderRow(rows, mfMod);
+  assert.equal(headerIdx, 2);
+  const mapping = autoMapColumns(rows[headerIdx], mfMod);
+
+  const existingMf = [
+    {
+      id: 'mf-1',
+      title: 'Parag Parikh Flexi Cap – Direct Growth',
+      institution: 'PPFAS Mutual Fund',
+      folio: '1234567/89',
+      units: 200,
+      nav: 65,
+      valuation: 13000,
+      nominee: 'Spouse',
+      notes: 'Keep for 10+ years',
+      createdAt: 100,
+    },
+  ];
+  const plan = buildImportPlan(rows, headerIdx, mapping, mfMod, existingMf);
+  assert.equal(plan.find((r) => r.title.includes('Parag Parikh')).status, 'update');
+  assert.equal(plan.find((r) => r.title.includes('HDFC Mid-Cap')).status, 'new');
+  assert.equal(plan.find((r) => r.title === 'Total').status, 'skip');
+
+  const mergedMf = applyImportPlan(existingMf, plan, 500);
+  assert.equal(mergedMf.length, 2);
+  const updatedPp = mergedMf.find((x) => x.id === 'mf-1');
+  assert.equal(updatedPp.units, 250.5);
+  assert.equal(updatedPp.valuation, 19601.63);
+  assert.equal(updatedPp.nominee, 'Spouse'); // untouched existing field preserved!
+  assert.equal(updatedPp.notes, 'Keep for 10+ years'); // untouched existing notes preserved!
+
+  // Banking upload never exposes secret fields and preserves passwords, PINs & debit cards
+  const bankMod = MODULES.find((m) => m.id === 'banking');
+  const bankImportableKeys = getImportableFields(bankMod).map((f) => f.key);
+  assert.ok(!bankImportableKeys.includes('password'));
+  assert.ok(!bankImportableKeys.includes('atmPin'));
+  assert.ok(!bankImportableKeys.includes('debitCardCvv'));
+
+  const existingBank = [
+    {
+      id: 'bk-1',
+      nickname: 'Primary Salary',
+      institution: 'HDFC Bank',
+      accountNumber: '50100234567891',
+      balance: 90000,
+      userId: 'myuser',
+      password: 'SuperSecretPassword!',
+      atmPin: '4321',
+      debitCardNumber: '4111111111111111',
+      notes: 'Branch manager: Raj',
+      createdAt: 50,
+    },
+  ];
+  const bankRows = parseCsv(buildTemplateCsv(bankMod));
+  const bankHeader = detectHeaderRow(bankRows, bankMod);
+  const bankMap = autoMapColumns(bankRows[bankHeader], bankMod);
+  const bankPlan = buildImportPlan(bankRows, bankHeader, bankMap, bankMod, existingBank);
+  const mergedBank = applyImportPlan(existingBank, bankPlan, 999);
+  assert.equal(mergedBank.length, 1);
+  assert.equal(mergedBank[0].balance, 145000); // updated
+  assert.equal(mergedBank[0].password, 'SuperSecretPassword!'); // preserved!
+  assert.equal(mergedBank[0].atmPin, '4321'); // preserved!
+  assert.equal(mergedBank[0].debitCardNumber, '4111111111111111'); // preserved!
+
+  // Real .xlsx ZIP/XML parsing end-to-end
+  const xlsxBuf = await makeTestXlsx({
+    'xl/workbook.xml': '<workbook><sheets><sheet name="Holdings" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/sharedStrings.xml': '<sst><si><t>Scheme Name</t></si><si><t>Units</t></si><si><t>Current Value</t></si><si><t>Axis Bluechip</t></si></sst>',
+    'xl/worksheets/sheet1.xml':
+      '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row><row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>120.5</v></c><c r="C2"><v>8435</v></c></row></sheetData></worksheet>',
+  });
+  const sheets = await parseXlsx(xlsxBuf);
+  assert.equal(sheets.length, 1);
+  assert.equal(sheets[0].name, 'Holdings');
+  assert.deepEqual(sheets[0].rows, [
+    ['Scheme Name', 'Units', 'Current Value'],
+    ['Axis Bluechip', '120.5', '8435'],
+  ]);
 });

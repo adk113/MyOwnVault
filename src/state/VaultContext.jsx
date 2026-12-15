@@ -243,6 +243,15 @@ export function VaultProvider({ children }) {
     [mutate],
   );
 
+  const bulkUpsertItems = useCallback(
+    (moduleId, nextList) =>
+      mutate(
+        (v) => ({ ...v, items: { ...v.items, [moduleId]: nextList } }),
+        { forceSnapshot: true },
+      ),
+    [mutate],
+  );
+
   const updateSettings = useCallback(
     (patch) => mutate((v) => ({ ...v, settings: { ...v.settings, ...patch } })),
     [mutate],
@@ -360,6 +369,7 @@ export function VaultProvider({ children }) {
       upsertItem,
       deleteItem,
       reorderItems,
+      bulkUpsertItems,
       updateSettings,
       changePassword,
       setDuress,
@@ -373,7 +383,7 @@ export function VaultProvider({ children }) {
       applyImport,
     }),
     [
-      status, profile, vault, flags, setup, unlock, unlockBiometric, recover, lock, eraseAll, upsertItem, deleteItem, reorderItems,
+      status, profile, vault, flags, setup, unlock, unlockBiometric, recover, lock, eraseAll, upsertItem, deleteItem, reorderItems, bulkUpsertItems,
       updateSettings, changePassword, setDuress, removeDuress, enableBiometric, disableBiometric, listSnapshots,
       restoreSnapshot, exportBackup, previewImport, applyImport,
     ],

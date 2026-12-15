@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpDown, Check, Plus, Search } from 'lucide-react';
+import { ArrowUpDown, Check, Plus, Search, Upload } from 'lucide-react';
 import ItemCard from './ItemCard.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import AssistDrawer from './AssistDrawer.jsx';
+import ImportDialog from './ImportDialog.jsx';
 import Sensitive from './Sensitive.jsx';
 import { Modal } from './ui.jsx';
 import { ModuleIcon } from './Icons.jsx';
@@ -15,12 +16,13 @@ import { useUI } from '../state/UIContext.jsx';
 const EMPTY = [];
 
 export default function ModuleView({ module }) {
-  const { vault, deleteItem, reorderItems } = useVault();
+  const { vault, deleteItem, reorderItems, bulkUpsertItems } = useVault();
   const { toast } = useUI();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null); // {item|null}
   const [confirm, setConfirm] = useState(null);
   const [assist, setAssist] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
   const [draggingId, setDraggingId] = useState(null);
   const [dragOrder, setDragOrder] = useState(null);
@@ -207,6 +209,17 @@ export default function ModuleView({ module }) {
               {activeReorderMode ? <><Check size={16} /> Done</> : <><ArrowUpDown size={16} /> Reorder</>}
             </button>
           )}
+          {!module.isNonFinancial && (
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => setImportOpen(true)}
+              title={`Import ${module.short} from Excel (.xlsx) or CSV (.csv)`}
+              id="open-import"
+            >
+              <Upload size={16} /> Import
+            </button>
+          )}
           <motion.button className="btn btn-primary" whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.03 }} onClick={() => setEditing({ item: null })} id="add-entry">
             <Plus size={16} /> Add {module.singular}
           </motion.button>
@@ -306,6 +319,24 @@ export default function ModuleView({ module }) {
         />
       )}
       <AssistDrawer module={module} item={assist} onClose={() => setAssist(null)} />
+
+      {importOpen && (
+        <ImportDialog
+          open
+          module={module}
+          existingItems={items}
+          currency={vault.settings.currency}
+          onClose={() => setImportOpen(false)}
+          onApply={(nextList, stats) => {
+            bulkUpsertItems(module.id, nextList);
+            setImportOpen(false);
+            const parts = [];
+            if (stats.added > 0) parts.push(`${stats.added} added`);
+            if (stats.updated > 0) parts.push(`${stats.updated} updated`);
+            toast(`Import complete · ${parts.join(', ')}`);
+          }}
+        />
+      )}
 
       <Modal
         open={!!confirm}
